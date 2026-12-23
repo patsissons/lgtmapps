@@ -1,7 +1,13 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDir, newSecret, siteSecrets, writeBuild } from "../build.ts";
-import { workerSecretNames, type Cloudflare } from "../cloudflare.ts";
+import {
+  ensureD1,
+  ensureR2,
+  workerSecretNames,
+  type Cloudflare,
+} from "../cloudflare.ts";
+import { storageNeeds, target as targetOf } from "../generate.ts";
 import { loadProject } from "../project.ts";
 import { wrangler } from "../run.ts";
 import { loadSettings, requireSettings } from "../settings.ts";
@@ -48,11 +54,20 @@ export async function deploy(
     "LGTM_AUTH_ISSUER",
   ]);
   const suffix = typeof flags.name === "string" ? flags.name : undefined;
-  const { target, configPath } = writeBuild(project, settings, { suffix });
   const account: Cloudflare = {
     token: required.CLOUDFLARE_API_TOKEN,
     accountId: required.CLOUDFLARE_ACCOUNT_ID,
   };
+
+  // Storage is made the first time a site needs it and then reused.
+  const needs = storageNeeds(project.config, project.hasMigrations);
+  const names = targetOf(project.config, required.LGTM_DOMAIN, suffix);
+  const d1Id = needs.d1 ? await ensureD1(account, names.worker) : undefined;
+  if (needs.r2) await ensureR2(account, names.worker);
+  const { target, configPath } = writeBuild(project, settings, {
+    suffix,
+    d1Id,
+  });
 
   // The session secret is made once and then left alone, or every deploy
   // would sign everyone out.
@@ -67,6 +82,12 @@ export async function deploy(
     CLOUDFLARE_ACCOUNT_ID: account.accountId,
   };
   console.log(`Deploying ${project.config.name} to https://${target.host} ...`);
+  if (project.hasMigrations) {
+    await wrangler(
+      ["d1", "migrations", "apply", "DB", "--remote", "--config", configPath],
+      { cwd, env: { ...env, CI: "1" } },
+    );
+  }
   try {
     writeFileSync(secretsPath, JSON.stringify(secrets), { mode: 0o600 });
     await wrangler(

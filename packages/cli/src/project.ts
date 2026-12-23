@@ -13,6 +13,8 @@ export interface Project {
   dir: string;
   config: SiteConfig;
   routes: ApiRoute[];
+  /** Whether the site has a `migrations/` folder of D1 SQL files. */
+  hasMigrations: boolean;
 }
 
 const ROUTE_FILE = /\.(?:js|mjs|ts)$/;
@@ -69,5 +71,14 @@ export function loadProject(dir: string): Project {
   }
   if (!existsSync(join(dir, "site")))
     throw new Error(`No site/ folder in ${dir}.`);
-  return { dir, config: parseConfig(raw), routes: findRoutes(dir) };
+  const migrations = join(dir, "migrations");
+  const hasMigrations =
+    existsSync(migrations) &&
+    readdirSync(migrations).some((file) => file.endsWith(".sql"));
+  return {
+    dir,
+    config: parseConfig(raw),
+    routes: findRoutes(dir),
+    hasMigrations,
+  };
 }

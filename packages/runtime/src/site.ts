@@ -1,6 +1,8 @@
 import { checkAccess } from "./access.ts";
 import { currentUser, handleAuth, type AuthEnv, type User } from "./auth.ts";
 import { parseConfig, type SiteConfig } from "./config.ts";
+import { DocStore, handleDb } from "./db.ts";
+import { handleFiles } from "./files.ts";
 import { errorResponse, HttpError, json, page, redirect } from "./http.ts";
 import { createRouter, type Params } from "./router.ts";
 import { API_PREFIX, RUNTIME_VERSION } from "./version.ts";
@@ -8,6 +10,10 @@ import { API_PREFIX, RUNTIME_VERSION } from "./version.ts";
 /** The bindings every LGTM site has; its own secrets sit beside them. */
 export interface SiteEnv extends AuthEnv {
   ASSETS: { fetch(request: Request): Promise<Response> };
+  /** The site's D1 database, when lgtm.json has `db` or there are migrations. */
+  DB?: D1Database;
+  /** The site's R2 bucket, when lgtm.json has `files`. */
+  FILES?: R2Bucket;
   [binding: string]: unknown;
 }
 
@@ -21,6 +27,12 @@ export interface RouteContext {
   user: User | null;
   /** Bindings and secrets of this LGTM site. */
   env: SiteEnv;
+  /** The site's D1 database for raw SQL; null if the site has none. */
+  db: D1Database | null;
+  /** The document store behind `lgtm.db`, without its access rules. */
+  docs: DocStore | null;
+  /** The site's R2 bucket; null if the site has none. */
+  files: R2Bucket | null;
   /** The signed-in user; answers 401 `auth_required` when there is none. */
   requireUser(): User;
   json(
@@ -139,7 +151,32 @@ export function createSite(definition: SiteDefinition) {
       );
     }
 
-    if (platform) return errorResponse(404, "not_found", "No such route");
+    const docs = env.DB ? new DocStore(env.DB) : null;
+    if (platform) {
+      const path = pathname.slice(API_PREFIX.length + 1);
+      if (path.startsWith("db/")) {
+        return handleDb(
+          request,
+          url,
+          path.slice("db/".length),
+          docs,
+          config,
+          user,
+        );
+      }
+      if (path === "files" || path.startsWith("files/")) {
+        return handleFiles(
+          request,
+          url,
+          path.slice("files/".length),
+          API_PREFIX,
+          env.FILES ?? null,
+          config,
+          user,
+        );
+      }
+      return errorResponse(404, "not_found", "No such route");
+    }
 
     if (pathname === "/api" || pathname.startsWith("/api/")) {
       const found = match(pathname);
@@ -159,6 +196,9 @@ export function createSite(definition: SiteDefinition) {
         params: found.params,
         user,
         env,
+        db: env.DB ?? null,
+        docs,
+        files: env.FILES ?? null,
         requireUser: () => user ?? fail(401, "auth_required", "Sign in first"),
         json,
         error: fail,

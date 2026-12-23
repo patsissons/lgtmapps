@@ -1,15 +1,8 @@
-/** An error from the platform, with a stable machine-readable code. */
-export class LgtmError extends Error {
-  readonly code: string;
-  readonly status: number;
+import { API, call, LgtmError } from "./call.ts";
+import { collection, files } from "./data.ts";
 
-  constructor(code: string, message: string, status = 0) {
-    super(message);
-    this.name = "LgtmError";
-    this.code = code;
-    this.status = status;
-  }
-}
+export { call, LgtmError };
+export type { Doc, FileInfo, ListOptions } from "./data.ts";
 
 /** The signed-in user. Key your data on `id`. */
 export interface User {
@@ -20,26 +13,6 @@ export interface User {
   name?: string;
   picture?: string;
   username?: string;
-}
-
-const API = "/_lgtm/v1";
-
-/** Calls a platform route on the page's own origin. */
-export async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    credentials: "same-origin",
-    ...init,
-  });
-  const body = (await res.json().catch(() => null)) as
-    (T & { error?: { code: string; message: string } }) | null;
-  if (!res.ok || !body) {
-    throw new LgtmError(
-      body?.error?.code ?? "http_error",
-      body?.error?.message ?? `Request failed (${res.status})`,
-      res.status,
-    );
-  }
-  return body;
 }
 
 type Listener = (user: User | null) => void;
@@ -99,6 +72,9 @@ const lgtm = {
   call,
   ready,
   auth,
+  /** Documents: `lgtm.db.collection("posts").list()`. */
+  db: { collection },
+  files,
   /** The signed-in user, or null. Read it after `await lgtm.ready`. */
   get user(): User | null {
     return user;

@@ -49,6 +49,27 @@ export async function dev(
     watchers.push(watch(join(cwd, "api"), { recursive: true }, rebuild));
 
   const port = typeof flags.port === "string" ? flags.port : "8787";
+  const state = join(dir, "state");
+  if (project.hasMigrations) {
+    const applied = await run(
+      "npx",
+      [
+        "--yes",
+        `wrangler@${WRANGLER_VERSION}`,
+        "d1",
+        "migrations",
+        "apply",
+        "DB",
+        "--local",
+        "--persist-to",
+        state,
+        "--config",
+        configPath,
+      ],
+      { cwd, env: { CI: "1" } },
+    );
+    if (applied.code !== 0) return applied.code;
+  }
   try {
     const { code } = await run(
       "npx",
