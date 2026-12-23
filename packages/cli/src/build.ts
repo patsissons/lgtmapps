@@ -27,7 +27,12 @@ function write(path: string, content: string): void {
 export function writeBuild(
   project: Project,
   settings: Settings,
-  options: { dev?: boolean; suffix?: string; d1Id?: string } = {},
+  options: {
+    dev?: boolean;
+    suffix?: string;
+    d1Id?: string;
+    aiModels?: Record<string, string>;
+  } = {},
 ): { target: Target; configPath: string } {
   const dir = buildDir(project);
   mkdirSync(dir, { recursive: true });
@@ -47,6 +52,7 @@ export function writeBuild(
     target: where,
     authIssuer: settings.all.LGTM_AUTH_ISSUER,
     dev: options.dev,
+    aiModels: options.aiModels,
     ...resources(project, where, options),
   });
   write(

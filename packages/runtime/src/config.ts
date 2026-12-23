@@ -1,3 +1,4 @@
+import { parseAi, type AiPolicy } from "./ai-config.ts";
 import { ConfigError } from "./config-error.ts";
 import { parseRule, type Rule } from "./rules.ts";
 
@@ -24,6 +25,8 @@ export interface SiteConfig {
   db?: { collections: Record<string, CollectionRules> };
   /** File prefixes a browser may use; absent means no file storage. */
   files?: { rules: FileRule[] };
+  /** The AI policy; absent means the site has no AI. */
+  ai?: AiPolicy;
   /** Realtime channels a browser may use, by name or `name/*`. */
   realtime?: { channels: Record<string, { subscribe: Rule; publish: Rule }> };
 }
@@ -62,6 +65,7 @@ const KNOWN_KEYS = new Set([
   "db",
   "files",
   "realtime",
+  "ai",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,6 +150,7 @@ export function parseConfig(raw: unknown): SiteConfig {
   if (raw.db !== undefined) config.db = parseDb(raw.db);
   if (raw.files !== undefined) config.files = parseFiles(raw.files);
   if (raw.realtime !== undefined) config.realtime = parseRealtime(raw.realtime);
+  if (raw.ai !== undefined) config.ai = parseAi(raw.ai);
   return config;
 }
 

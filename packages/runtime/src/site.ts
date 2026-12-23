@@ -1,4 +1,5 @@
 import { checkAccess } from "./access.ts";
+import { handleAi } from "./ai.ts";
 import { currentUser, handleAuth, type AuthEnv, type User } from "./auth.ts";
 import { parseConfig, type SiteConfig } from "./config.ts";
 import { DocStore, handleDb } from "./db.ts";
@@ -194,6 +195,20 @@ export function createSite(definition: SiteDefinition) {
           docs,
           config,
           user,
+        );
+      }
+      if (path.startsWith("ai/")) {
+        return handleAi(
+          request,
+          url,
+          path.slice("ai/".length),
+          env as never,
+          config,
+          user,
+          {
+            fetcher: definition.fetcher,
+            waitUntil: (promise) => execution.waitUntil(promise),
+          },
         );
       }
       if (path.startsWith("rt/")) {

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDir, newSecret, siteSecrets, writeBuild } from "../build.ts";
+import { parseModels } from "../openrouter.ts";
 import { loadProject } from "../project.ts";
 import { run } from "../run.ts";
 import { WRANGLER_VERSION } from "../generate.ts";
@@ -14,10 +15,22 @@ export async function dev(
   const build = () => {
     const project = loadProject(cwd);
     const settings = loadSettings(cwd);
-    const result = writeBuild(project, settings, { dev: true });
-    return { project, settings, ...result };
+    // With OPENROUTER_API_KEY set (an ordinary key, for local use only) and
+    // the site's models allowed, AI calls are real. Otherwise the runtime's
+    // stub answers, so a site's AI can be built without spending anything.
+    const allowed = parseModels(settings.all.LGTM_AI_MODELS);
+    const wanted = project.config.ai?.models ?? [];
+    const real =
+      Boolean(settings.all.OPENROUTER_API_KEY) &&
+      wanted.length > 0 &&
+      wanted.every((alias) => Object.hasOwn(allowed, alias));
+    const aiModels = real
+      ? Object.fromEntries(wanted.map((alias) => [alias, allowed[alias]]))
+      : undefined;
+    const result = writeBuild(project, settings, { dev: true, aiModels });
+    return { project, settings, real, ...result };
   };
-  const { project, settings, configPath } = build();
+  const { project, settings, configPath, real } = build();
 
   // A stable local session secret keeps you signed in across restarts.
   const dir = buildDir(project);
@@ -26,6 +39,7 @@ export async function dev(
     writeFileSync(secretPath, newSecret(), { mode: 0o600 });
   const vars = {
     LGTM_SESSION_SECRET: readFileSync(secretPath, "utf8").trim(),
+    ...(real ? { LGTM_OPENROUTER_KEY: settings.all.OPENROUTER_API_KEY } : {}),
     ...siteSecrets(project, settings),
   };
   writeFileSync(

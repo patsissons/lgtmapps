@@ -10,6 +10,7 @@ export const DEFAULTS = {
   LGTM_AUTH_ISSUER: "https://auth.lgtm.page",
   LGTM_PLATFORM_URL: "https://apps.lgtm.page",
   LGTM_AI_MONTHLY_LIMIT_USD: "5",
+  LGTM_AI_PREVIEW_LIMIT_USD: "1",
 };
 
 /** What ~/.lgtm.env starts as. No value in it is a secret yet. */
@@ -27,8 +28,11 @@ LGTM_PLATFORM_URL=${DEFAULTS.LGTM_PLATFORM_URL}
 
 # OpenRouter management key: mints one capped key per LGTM site.
 OPENROUTER_MANAGEMENT_KEY=
+# The models any LGTM site of yours may use: alias=openrouter/model-id, ...
 LGTM_AI_MODELS=
 LGTM_AI_MONTHLY_LIMIT_USD=${DEFAULTS.LGTM_AI_MONTHLY_LIMIT_USD}
+# The same cap for a preview copy.
+LGTM_AI_PREVIEW_LIMIT_USD=${DEFAULTS.LGTM_AI_PREVIEW_LIMIT_USD}
 `;
 
 function readEnvFile(path: string): Record<string, string> {

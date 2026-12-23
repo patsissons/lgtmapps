@@ -8,6 +8,7 @@ import {
   type Cloudflare,
 } from "../cloudflare.ts";
 import { storageNeeds, target as targetOf } from "../generate.ts";
+import { ensureSiteKey, parseLimit, resolveModels } from "../openrouter.ts";
 import { loadProject } from "../project.ts";
 import { wrangler } from "../run.ts";
 import { loadSettings, requireSettings } from "../settings.ts";
@@ -64,9 +65,16 @@ export async function deploy(
   const names = targetOf(project.config, required.LGTM_DOMAIN, suffix);
   const d1Id = needs.d1 ? await ensureD1(account, names.worker) : undefined;
   if (needs.r2) await ensureR2(account, names.worker);
+
+  // A site may only call the models the owner's settings allow.
+  const ai = project.config.ai;
+  const aiModels = ai
+    ? resolveModels(ai.models, settings.all.LGTM_AI_MODELS)
+    : undefined;
   const { target, configPath } = writeBuild(project, settings, {
     suffix,
     d1Id,
+    aiModels,
   });
 
   // The session secret is made once and then left alone, or every deploy
@@ -75,6 +83,30 @@ export async function deploy(
   const existing = await workerSecretNames(account, target.worker);
   if (!existing.includes("LGTM_SESSION_SECRET"))
     secrets.LGTM_SESSION_SECRET = newSecret();
+
+  // The site's own OpenRouter key, capped; a copy made with --name gets a
+  // smaller cap of its own.
+  if (ai) {
+    const { OPENROUTER_MANAGEMENT_KEY } = requireSettings(settings, [
+      "OPENROUTER_MANAGEMENT_KEY",
+    ]);
+    const limit = suffix
+      ? parseLimit(
+          settings.all.LGTM_AI_PREVIEW_LIMIT_USD,
+          "LGTM_AI_PREVIEW_LIMIT_USD",
+        )
+      : parseLimit(
+          settings.all.LGTM_AI_MONTHLY_LIMIT_USD,
+          "LGTM_AI_MONTHLY_LIMIT_USD",
+        );
+    const key = await ensureSiteKey(
+      { managementKey: OPENROUTER_MANAGEMENT_KEY },
+      target.worker,
+      limit,
+      existing.includes("LGTM_OPENROUTER_KEY"),
+    );
+    if (key) secrets.LGTM_OPENROUTER_KEY = key;
+  }
 
   const secretsPath = join(buildDir(project), "secrets.json");
   const env = {
