@@ -1,0 +1,90 @@
+import { rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildDir, newSecret, siteSecrets, writeBuild } from "../build.ts";
+import { workerSecretNames, type Cloudflare } from "../cloudflare.ts";
+import { loadProject } from "../project.ts";
+import { wrangler } from "../run.ts";
+import { loadSettings, requireSettings } from "../settings.ts";
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Waits for the new host to answer as this LGTM site (its certificate can take a minute). */
+export async function waitForHealth(
+  host: string,
+  site: string,
+  timeoutMs = 180_000,
+  fetcher: typeof fetch = fetch,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    try {
+      const res = await fetcher(`https://${host}/_lgtm/v1/health`, {
+        signal: AbortSignal.timeout(10_000),
+      });
+      const body = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        site?: string;
+      } | null;
+      if (res.ok && body?.ok === true && body.site === site) return true;
+    } catch {
+      // Not resolvable or no certificate yet.
+    }
+    if (Date.now() >= deadline) return false;
+    await sleep(5000);
+  }
+}
+
+/** Deploys the LGTM site in `cwd`; with a suffix, an isolated copy of it. */
+export async function deploy(
+  cwd: string,
+  flags: Record<string, string | true>,
+): Promise<number> {
+  const project = loadProject(cwd);
+  const settings = loadSettings(cwd);
+  const required = requireSettings(settings, [
+    "CLOUDFLARE_API_TOKEN",
+    "CLOUDFLARE_ACCOUNT_ID",
+    "LGTM_DOMAIN",
+    "LGTM_AUTH_ISSUER",
+  ]);
+  const suffix = typeof flags.name === "string" ? flags.name : undefined;
+  const { target, configPath } = writeBuild(project, settings, { suffix });
+  const account: Cloudflare = {
+    token: required.CLOUDFLARE_API_TOKEN,
+    accountId: required.CLOUDFLARE_ACCOUNT_ID,
+  };
+
+  // The session secret is made once and then left alone, or every deploy
+  // would sign everyone out.
+  const secrets = siteSecrets(project, settings);
+  const existing = await workerSecretNames(account, target.worker);
+  if (!existing.includes("LGTM_SESSION_SECRET"))
+    secrets.LGTM_SESSION_SECRET = newSecret();
+
+  const secretsPath = join(buildDir(project), "secrets.json");
+  const env = {
+    CLOUDFLARE_API_TOKEN: account.token,
+    CLOUDFLARE_ACCOUNT_ID: account.accountId,
+  };
+  console.log(`Deploying ${project.config.name} to https://${target.host} ...`);
+  try {
+    writeFileSync(secretsPath, JSON.stringify(secrets), { mode: 0o600 });
+    await wrangler(
+      ["deploy", "--config", configPath, "--secrets-file", secretsPath],
+      { cwd, env },
+    );
+  } finally {
+    rmSync(secretsPath, { force: true });
+  }
+
+  if (flags["no-wait"] === true) return 0;
+  process.stdout.write("Waiting for the site to answer ... ");
+  if (await waitForHealth(target.host, project.config.name)) {
+    console.log(`live\n\n  https://${target.host}`);
+    return 0;
+  }
+  console.log(
+    `not yet\n\nThe deploy succeeded but https://${target.host} is not answering yet. A new host's certificate can take a few minutes.`,
+  );
+  return 1;
+}

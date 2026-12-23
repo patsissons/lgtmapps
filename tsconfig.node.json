@@ -7,6 +7,8 @@
   },
   "include": [
     "packages/cli/src",
+    "packages/runtime/src/config.ts",
+    "packages/runtime/src/version.ts",
     "scripts",
     "vitest.config.ts",
     "eslint.config.js"
