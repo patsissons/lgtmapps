@@ -258,6 +258,35 @@ test("a turn is claimed once per rate window and within the daily budget", async
   await claim(db, "u1", 900, limits, t0 + 24 * 3600 * 1000);
 });
 
+test("many accounts together cannot spend more than the site's day", async () => {
+  const db = fakeD1();
+  const limits = policy({
+    rateLimitSeconds: 0,
+    dailyTokens: 1000,
+    siteDailyTokens: 1000,
+  });
+  const t0 = Date.UTC(2026, 0, 1, 12);
+  await claim(db, "u1", 400, limits, t0);
+  await claim(db, "u2", 400, limits, t0);
+  await expect(claim(db, "u3", 400, limits, t0)).rejects.toMatchObject({
+    status: 503,
+    code: "site_budget_exceeded",
+  });
+  // The refused caller's own allowance was given back.
+  const row = await db
+    .prepare("SELECT tokens FROM _lgtm_ai_usage WHERE user = 'u3'")
+    .first<{ tokens: number }>();
+  expect(row?.tokens).toBe(0);
+  // Settling returns the unused part to the site as well as the user.
+  await settle(db, "u1", 400, 50, t0);
+  await claim(db, "u3", 400, limits, t0);
+  // A fresh account cannot use the name of the site's own row.
+  await expect(claim(db, "u4", 400, limits, t0)).rejects.toMatchObject({
+    code: "site_budget_exceeded",
+  });
+  await claim(db, "u4", 400, limits, t0 + 24 * 3600 * 1000);
+});
+
 test("two requests racing for one turn cannot both win", async () => {
   const db = fakeD1();
   const limits = policy({ rateLimitSeconds: 60 });

@@ -37,6 +37,7 @@
     "maxChars": 80,
     "maxTokens": 60,
     "rateLimitSeconds": 30,
-    "dailyTokens": 3000
+    "dailyTokens": 3000,
+    "siteDailyTokens": 60000
   }
 }

@@ -226,6 +226,9 @@ function ensureUsage(db: D1Database): Promise<unknown> {
   return ready;
 }
 
+/** The usage row that counts every user of the site together. */
+const SITE_ROW = "*";
+
 export function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
 }
@@ -234,6 +237,8 @@ export function utcDay(now: number): string {
  * Takes the user's turn and reserves its tokens in one conditional write,
  * before the provider is called: two requests racing cannot both pass, and
  * a call that then fails has still used its turn. Throws 429 otherwise.
+ * The same tokens are then reserved against the whole site's day, which is
+ * what bounds a caller who signs in with many accounts; that throws 503.
  */
 export async function claim(
   db: D1Database,
@@ -254,7 +259,31 @@ export async function claim(
       )
       .bind(user, day, now, reserve, cutoff, policy.dailyTokens)
       .run();
-    if (result.meta.changes === 1) return;
+    if (result.meta.changes === 1) {
+      if (reserve <= policy.siteDailyTokens) {
+        const site = await db
+          .prepare(
+            `INSERT INTO _lgtm_ai_usage (user, day, last, requests, tokens) VALUES (?1, ?2, ?3, 1, ?4)
+             ON CONFLICT (user, day) DO UPDATE SET last = ?3, requests = requests + 1, tokens = tokens + ?4
+             WHERE tokens + ?4 <= ?5`,
+          )
+          .bind(SITE_ROW, day, now, reserve, policy.siteDailyTokens)
+          .run();
+        if (site.meta.changes === 1) return;
+      }
+      // The turn stays used; the tokens it reserved go back to the user.
+      await db
+        .prepare(
+          "UPDATE _lgtm_ai_usage SET tokens = MAX(0, tokens - ?1) WHERE user = ?2 AND day = ?3",
+        )
+        .bind(reserve, user, day)
+        .run();
+      throw new HttpError(
+        503,
+        "site_budget_exceeded",
+        "This site has used today's AI allowance",
+      );
+    }
   }
   const row = await db
     .prepare(
@@ -286,7 +315,7 @@ export class RateLimited extends HttpError {
   }
 }
 
-/** Replaces a reservation with what the call really used. */
+/** Replaces a reservation with what the call really used, for the user and the site. */
 export async function settle(
   db: D1Database,
   user: string,
@@ -296,9 +325,9 @@ export async function settle(
 ): Promise<void> {
   await db
     .prepare(
-      "UPDATE _lgtm_ai_usage SET tokens = MAX(0, tokens - ?1 + ?2) WHERE user = ?3 AND day = ?4",
+      "UPDATE _lgtm_ai_usage SET tokens = MAX(0, tokens - ?1 + ?2) WHERE user IN (?3, ?4) AND day = ?5",
     )
-    .bind(reserve, used, user, utcDay(now))
+    .bind(reserve, used, user, SITE_ROW, utcDay(now))
     .run();
 }
 
@@ -442,11 +471,12 @@ export async function handleAi(
     );
 
   // 3. How much: the turn and its tokens are taken before the provider is called.
-  const now = deps.now ?? Date.now;
+  // One instant for the claim and its settlement, so both name the same day.
+  const at = (deps.now ?? Date.now)();
   const reserve =
     chat.maxTokens + Math.ceil(chat.chars / 3) + 1000 * countImages(chat);
   try {
-    await claim(env.DB, user.id, reserve, policy, now());
+    await claim(env.DB, user.id, reserve, policy, at);
   } catch (err) {
     if (err instanceof RateLimited) {
       return errorResponse(429, err.code, err.message, {
@@ -463,7 +493,7 @@ export async function handleAi(
         user.id,
         reserve,
         usage.input + usage.output || reserve,
-        now(),
+        at,
       ).catch((err: unknown) =>
         console.warn("lgtm ai: usage not settled", err),
       ),

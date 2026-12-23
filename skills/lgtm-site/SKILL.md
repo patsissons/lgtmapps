@@ -195,7 +195,7 @@ anonymous option. Lock it down as far as the feature allows:
   "system": "You write one-line greetings.",
   "messagePatterns": { "user": "Greet .{1,40}\\." },
   "maxChars": 200, "maxTokens": 100,
-  "rateLimitSeconds": 30, "dailyTokens": 5000,
+  "rateLimitSeconds": 30, "dailyTokens": 5000, "siteDailyTokens": 100000,
   "allowedUsers": ["*@team.dev"]
 }
 ```
@@ -206,6 +206,12 @@ anonymous option. Lock it down as far as the feature allows:
 - `messagePatterns`: per role, a regular expression the **whole** message
   must match. Roles without a pattern are refused. Use it whenever the
   page builds the prompt from a template.
+- `dailyTokens` is per user and `siteDailyTokens` is for all users together,
+  per UTC day. Signing in is free, so always set the site figure on a site
+  anyone can sign in to: it is what stops someone with many accounts.
+- Every limit is enforced in the Worker. Limits in the page (an input's
+  `maxlength`, say) are for the user's benefit only; assume callers skip the
+  page and post to the route directly.
 - Images need `maxImages` above 0; build parts with `lgtm.ai.imagePart(file)`.
 - Under `lgtm dev` a stub replies, so the page can be built without a model.
 

@@ -20,6 +20,8 @@ function explain(error) {
       return `${error.message}.`;
     case "budget_exceeded":
       return "That is today's allowance used up. Try again tomorrow.";
+    case "site_budget_exceeded":
+      return "This demo has used its AI allowance for now. Try again tomorrow.";
     case "message_not_allowed":
       return "Letters, digits and spaces only, please.";
     case "too_large":
