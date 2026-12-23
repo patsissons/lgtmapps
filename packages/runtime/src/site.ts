@@ -1,0 +1,193 @@
+import { checkAccess } from "./access.ts";
+import { currentUser, handleAuth, type AuthEnv, type User } from "./auth.ts";
+import { parseConfig, type SiteConfig } from "./config.ts";
+import { errorResponse, HttpError, json, page, redirect } from "./http.ts";
+import { createRouter, type Params } from "./router.ts";
+import { API_PREFIX, RUNTIME_VERSION } from "./version.ts";
+
+/** The bindings every LGTM site has; its own secrets sit beside them. */
+export interface SiteEnv extends AuthEnv {
+  ASSETS: { fetch(request: Request): Promise<Response> };
+  [binding: string]: unknown;
+}
+
+/** What an API route handler receives. */
+export interface RouteContext {
+  request: Request;
+  url: URL;
+  /** `[id]` and `[...rest]` segments of the route's file name. */
+  params: Params;
+  /** The signed-in user, or null. */
+  user: User | null;
+  /** Bindings and secrets of this LGTM site. */
+  env: SiteEnv;
+  /** The signed-in user; answers 401 `auth_required` when there is none. */
+  requireUser(): User;
+  json(
+    body: unknown,
+    init?: { status?: number; headers?: HeadersInit },
+  ): Response;
+  /** Stops the handler with `{ error: { code, message } }`. */
+  error(status: number, code: string, message: string): never;
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+export type RouteHandler = (ctx: RouteContext) => unknown;
+
+/** An `api/*.js` file: a handler per HTTP method, or `default` for all. */
+export type RouteModule = Partial<Record<string, unknown>>;
+
+export interface SiteDefinition {
+  /** The parsed contents of lgtm.json. */
+  config: unknown;
+  /** One entry per file under `api/`, made by the CLI. */
+  routes?: { pattern: string; module: RouteModule }[];
+  fetcher?: typeof fetch;
+}
+
+interface Execution {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+
+function wantsHtml(request: Request): boolean {
+  return (
+    request.method === "GET" &&
+    (request.headers.get("accept") ?? "").includes("text/html")
+  );
+}
+
+function fail(status: number, code: string, message: string): never {
+  throw new HttpError(status, code, message);
+}
+
+/** Builds the Worker of an LGTM site from its config and API routes. */
+export function createSite(definition: SiteDefinition) {
+  const config: SiteConfig = parseConfig(definition.config);
+  const match = createRouter(
+    (definition.routes ?? []).map((route) => ({
+      pattern: route.pattern,
+      target: route.module,
+    })),
+  );
+  const authOptions = {
+    clientId: config.auth.clientId,
+    fetcher: definition.fetcher,
+  };
+
+  async function handle(
+    request: Request,
+    env: SiteEnv,
+    execution: Execution,
+  ): Promise<Response> {
+    const url = new URL(request.url);
+    const { pathname } = url;
+    const platform =
+      pathname === API_PREFIX || pathname.startsWith(`${API_PREFIX}/`);
+
+    // A cookie-authenticated write must come from the site's own pages.
+    if (!SAFE_METHODS.has(request.method)) {
+      const origin = request.headers.get("origin");
+      if (origin !== null && origin !== url.origin) {
+        return errorResponse(
+          403,
+          "cross_origin",
+          "Writes must come from this site",
+        );
+      }
+    }
+
+    if (platform) {
+      const path = pathname.slice(API_PREFIX.length + 1);
+      if (path === "health")
+        return json({ ok: true, runtime: RUNTIME_VERSION, site: config.name });
+      if (path.startsWith("auth/")) {
+        return handleAuth(
+          request,
+          env,
+          url,
+          path.slice("auth/".length),
+          API_PREFIX,
+          authOptions,
+        );
+      }
+    }
+
+    const user = await currentUser(request, env);
+    const decision = checkAccess(config.access, user);
+    if (decision === "sign-in") {
+      if (wantsHtml(request)) {
+        const back = encodeURIComponent(pathname + url.search);
+        return redirect(`${API_PREFIX}/auth/login?return=${back}`);
+      }
+      return errorResponse(401, "auth_required", "Sign in to use this site");
+    }
+    if (decision === "forbidden") {
+      if (wantsHtml(request)) {
+        return page(
+          "No access",
+          "<p>Your account is not on this site's list.</p>",
+          403,
+        );
+      }
+      return errorResponse(
+        403,
+        "user_not_allowed",
+        "Your account may not use this site",
+      );
+    }
+
+    if (platform) return errorResponse(404, "not_found", "No such route");
+
+    if (pathname === "/api" || pathname.startsWith("/api/")) {
+      const found = match(pathname);
+      if (!found) return errorResponse(404, "not_found", "No such route");
+      const handler = found.target[request.method] ?? found.target.default;
+      if (typeof handler !== "function") {
+        const allow = METHODS.filter(
+          (method) => typeof found.target[method] === "function",
+        );
+        return errorResponse(405, "method_not_allowed", "Method not allowed", {
+          allow: allow.join(", "),
+        });
+      }
+      const ctx: RouteContext = {
+        request,
+        url,
+        params: found.params,
+        user,
+        env,
+        requireUser: () => user ?? fail(401, "auth_required", "Sign in first"),
+        json,
+        error: fail,
+        waitUntil: (promise) => execution.waitUntil(promise),
+      };
+      const result = await (handler as RouteHandler)(ctx);
+      if (result instanceof Response) return result;
+      if (result === undefined) return new Response(null, { status: 204 });
+      return json(result);
+    }
+
+    return env.ASSETS.fetch(request);
+  }
+
+  return {
+    config,
+    async fetch(
+      request: Request,
+      env: SiteEnv,
+      execution: Execution,
+    ): Promise<Response> {
+      try {
+        return await handle(request, env, execution);
+      } catch (err) {
+        if (err instanceof HttpError)
+          return errorResponse(err.status, err.code, err.message);
+        console.error("lgtm: unhandled error", err);
+        return errorResponse(500, "internal_error", "Something went wrong");
+      }
+    },
+  };
+}
