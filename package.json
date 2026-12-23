@@ -21,6 +21,7 @@
     "validate": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
     "format-and-validate": "pnpm format && pnpm validate",
     "dev": "pnpm build && node dist/cli.mjs dev",
+    "og": "node scripts/og.ts",
     "deploy": "pnpm build && node dist/cli.mjs deploy"
   },
   "devDependencies": {
