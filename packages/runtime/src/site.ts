@@ -3,6 +3,8 @@ import { currentUser, handleAuth, type AuthEnv, type User } from "./auth.ts";
 import { parseConfig, type SiteConfig } from "./config.ts";
 import { DocStore, handleDb } from "./db.ts";
 import { handleFiles } from "./files.ts";
+import type { Publication } from "./event-log.ts";
+import { handleRealtime, publish } from "./realtime.ts";
 import { errorResponse, HttpError, json, page, redirect } from "./http.ts";
 import { createRouter, type Params } from "./router.ts";
 import { API_PREFIX, RUNTIME_VERSION } from "./version.ts";
@@ -14,6 +16,8 @@ export interface SiteEnv extends AuthEnv {
   DB?: D1Database;
   /** The site's R2 bucket, when lgtm.json has `files`. */
   FILES?: R2Bucket;
+  /** The Durable Object namespace behind realtime channels. */
+  REALTIME?: DurableObjectNamespace;
   [binding: string]: unknown;
 }
 
@@ -33,6 +37,10 @@ export interface RouteContext {
   docs: DocStore | null;
   /** The site's R2 bucket; null if the site has none. */
   files: R2Bucket | null;
+  /** Publishes to a realtime channel from server code; no rule applies. */
+  realtime: {
+    publish(channel: string, event: string, data?: unknown): Promise<void>;
+  };
   /** The signed-in user; answers 401 `auth_required` when there is none. */
   requireUser(): User;
   json(
@@ -151,7 +159,31 @@ export function createSite(definition: SiteDefinition) {
       );
     }
 
-    const docs = env.DB ? new DocStore(env.DB) : null;
+    const realtime = (env.REALTIME ?? null) as
+      Parameters<typeof publish>[0] | null;
+    const send = async (channel: string, publication: Publication) => {
+      if (!realtime)
+        throw new HttpError(
+          503,
+          "realtime_not_configured",
+          "This LGTM site has no realtime",
+        );
+      await publish(realtime, channel, publication);
+    };
+    // Every change to a document is announced on its collection's channel.
+    const docs = env.DB
+      ? new DocStore(env.DB, (change) => {
+          if (!realtime) return;
+          const announced = send(`db:${change.collection}`, {
+            event: change.type,
+            data: change.doc,
+            to: change.doc.owner,
+          }).catch((err: unknown) =>
+            console.warn("lgtm: change not announced", err),
+          );
+          execution.waitUntil(announced);
+        })
+      : null;
     if (platform) {
       const path = pathname.slice(API_PREFIX.length + 1);
       if (path.startsWith("db/")) {
@@ -160,6 +192,16 @@ export function createSite(definition: SiteDefinition) {
           url,
           path.slice("db/".length),
           docs,
+          config,
+          user,
+        );
+      }
+      if (path.startsWith("rt/")) {
+        return handleRealtime(
+          request,
+          url,
+          decodeURIComponent(path.slice("rt/".length)),
+          realtime,
           config,
           user,
         );
@@ -199,6 +241,9 @@ export function createSite(definition: SiteDefinition) {
         db: env.DB ?? null,
         docs,
         files: env.FILES ?? null,
+        realtime: {
+          publish: (channel, event, data) => send(channel, { event, data }),
+        },
         requireUser: () => user ?? fail(401, "auth_required", "Sign in first"),
         json,
         error: fail,
