@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { RUNTIME_VERSION } from "../../runtime/src/version.ts";
 import { parseArgs } from "./args.ts";
+import { ciSetup } from "./commands/ci.ts";
 import { deploy } from "./commands/deploy.ts";
 import { destroy } from "./commands/destroy.ts";
 import { dev } from "./commands/dev.ts";
@@ -15,11 +16,18 @@ const HELP = `lgtm ${RUNTIME_VERSION}: build and deploy LGTM sites
   lgtm deploy                deploy it to https://<name>.<LGTM_DOMAIN>
   lgtm deploy --name <id>    deploy an isolated copy at <name>-<id>.<LGTM_DOMAIN>
   lgtm destroy --yes         remove it (add --name <id> for a copy)
+  lgtm preview up <id>       deploy an isolated copy, e.g. "pr-12"
+  lgtm preview down <id>     remove that copy and everything in it
+  lgtm ci setup              add GitHub workflows: deploy on main, a preview per pull request
 `;
 
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
-  const { positional, flags } = parseArgs(rest, ["yes", "no-wait"]);
+  const { positional, flags } = parseArgs(rest, [
+    "yes",
+    "no-wait",
+    "no-secrets",
+  ]);
   const cwd = process.cwd();
   switch (command) {
     case undefined:
@@ -41,6 +49,20 @@ async function main(): Promise<number> {
       return deploy(cwd, flags);
     case "destroy":
       return destroy(cwd, flags);
+    case "preview": {
+      const [action, id] = positional;
+      if ((action !== "up" && action !== "down") || !id) {
+        throw new Error(
+          "Usage: lgtm preview up <id>  |  lgtm preview down <id>",
+        );
+      }
+      return action === "up"
+        ? deploy(cwd, { ...flags, name: id })
+        : destroy(cwd, { ...flags, name: id, yes: true });
+    }
+    case "ci":
+      if (positional[0] !== "setup") throw new Error("Usage: lgtm ci setup");
+      return ciSetup(cwd, flags);
     default:
       console.error(`lgtm: unknown command "${command}"\n\n${HELP}`);
       return 1;
