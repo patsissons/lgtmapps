@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDir, newSecret, siteSecrets, writeBuild } from "../build.ts";
 import {
@@ -130,6 +130,10 @@ export async function deploy(
     rmSync(secretsPath, { force: true });
   }
 
+  // In GitHub Actions, later steps can read the address as an output.
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `url=https://${target.host}\n`);
+  }
   if (flags["no-wait"] === true) return 0;
   process.stdout.write("Waiting for the site to answer ... ");
   if (await waitForHealth(target.host, project.config.name)) {
