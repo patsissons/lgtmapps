@@ -24,6 +24,8 @@ export interface SiteConfig {
   db?: { collections: Record<string, CollectionRules> };
   /** File prefixes a browser may use; absent means no file storage. */
   files?: { rules: FileRule[] };
+  /** Realtime channels a browser may use, by name or `name/*`. */
+  realtime?: { channels: Record<string, { subscribe: Rule; publish: Rule }> };
 }
 
 export interface CollectionRules {
@@ -59,6 +61,7 @@ const KNOWN_KEYS = new Set([
   "secrets",
   "db",
   "files",
+  "realtime",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -142,6 +145,7 @@ export function parseConfig(raw: unknown): SiteConfig {
   };
   if (raw.db !== undefined) config.db = parseDb(raw.db);
   if (raw.files !== undefined) config.files = parseFiles(raw.files);
+  if (raw.realtime !== undefined) config.realtime = parseRealtime(raw.realtime);
   return config;
 }
 
@@ -234,4 +238,35 @@ function parseFiles(raw: unknown): NonNullable<SiteConfig["files"]> {
   // Longest prefix first, so the first match is the most specific.
   rules.sort((a, b) => b.prefix.length - a.prefix.length);
   return { rules };
+}
+
+const CHANNEL_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}(?:\/\*)?$/;
+
+function parseRealtime(raw: unknown): NonNullable<SiteConfig["realtime"]> {
+  if (!isRecord(raw)) throw new ConfigError("realtime must be an object");
+  onlyKeys(raw, ["channels"], "realtime");
+  const channels: NonNullable<SiteConfig["realtime"]>["channels"] = {};
+  if (raw.channels !== undefined) {
+    if (!isRecord(raw.channels)) {
+      throw new ConfigError("realtime.channels must be an object");
+    }
+    for (const [name, rules] of Object.entries(raw.channels)) {
+      const what = `realtime.channels["${name}"]`;
+      if (!CHANNEL_PATTERN.test(name)) {
+        throw new ConfigError(
+          `${what}: a channel is a lowercase name, optionally ending in "/*"`,
+        );
+      }
+      if (!isRecord(rules)) throw new ConfigError(`${what} must be an object`);
+      onlyKeys(rules, ["subscribe", "publish"], what);
+      const subscribe = parseRule(rules.subscribe, `${what}.subscribe`);
+      const publish = parseRule(rules.publish, `${what}.publish`);
+      // An event has no owner to compare with.
+      if (subscribe === "owner" || publish === "owner") {
+        throw new ConfigError(`${what}: "owner" does not apply to channels`);
+      }
+      channels[name] = { subscribe, publish };
+    }
+  }
+  return { channels };
 }

@@ -3,6 +3,7 @@ export type { User } from "./auth.ts";
 export { ConfigError, parseConfig, SITE_NAME } from "./config.ts";
 export type { Access, SiteConfig } from "./config.ts";
 export { HttpError } from "./http.ts";
+export { LgtmRealtime } from "./realtime.ts";
 export { createSite } from "./site.ts";
 export type {
   RouteContext,

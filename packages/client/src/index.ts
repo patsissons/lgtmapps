@@ -1,8 +1,10 @@
 import { API, call, LgtmError } from "./call.ts";
 import { collection, files } from "./data.ts";
+import { channel } from "./realtime.ts";
 
 export { call, LgtmError };
 export type { Doc, FileInfo, ListOptions } from "./data.ts";
+export type { Channel, ChannelEvent, Presence, Sender } from "./realtime.ts";
 
 /** The signed-in user. Key your data on `id`. */
 export interface User {
@@ -75,6 +77,8 @@ const lgtm = {
   /** Documents: `lgtm.db.collection("posts").list()`. */
   db: { collection },
   files,
+  /** Realtime: `lgtm.realtime.channel("chat").on("message", fn)`. */
+  realtime: { channel },
   /** The signed-in user, or null. Read it after `await lgtm.ready`. */
   get user(): User | null {
     return user;
