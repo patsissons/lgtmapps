@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { ConfigError, parseConfig } from "./config.ts";
+import { ConfigError, isExported, parseConfig } from "./config.ts";
 
 test("a name is all an LGTM site needs; it is public by default", () => {
   expect(parseConfig({ name: "my-site" })).toEqual({
@@ -7,6 +7,7 @@ test("a name is all an LGTM site needs; it is public by default", () => {
     access: { mode: "public" },
     auth: {},
     secrets: [],
+    exports: [],
   });
 });
 
@@ -47,4 +48,37 @@ test.each([
   [{ name: "a", secrets: ["CLOUDFLARE_API_TOKEN"] }],
 ])("rejects %j", (raw) => {
   expect(() => parseConfig(raw)).toThrow(ConfigError);
+});
+
+test("exports are exact files or folders under site/", () => {
+  expect(
+    parseConfig({ name: "a", exports: ["lgtm.js", "lib/*"] }).exports,
+  ).toEqual(["lgtm.js", "lib/*"]);
+  expect(isExported(["lgtm.js", "lib/*"], "/lgtm.js")).toBe(true);
+  expect(isExported(["lgtm.js", "lib/*"], "/lib/a/b.js")).toBe(true);
+  for (const path of [
+    "/",
+    "/lgtm.js.map",
+    "/x/lgtm.js",
+    "/lib",
+    "/lib/",
+    "/library/a.js",
+    "/index.html",
+  ]) {
+    expect(isExported(["lgtm.js", "lib/*"], path), path).toBe(false);
+  }
+  for (const bad of [
+    ["/abs.js"],
+    ["../x.js"],
+    ["a/../b.js"],
+    ["*"],
+    ["lib/*.js"],
+    [""],
+    "lib/*",
+  ]) {
+    expect(
+      () => parseConfig({ name: "a", exports: bad }),
+      JSON.stringify(bad),
+    ).toThrow(/lgtm.json/);
+  }
 });

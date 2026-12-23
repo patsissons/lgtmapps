@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Reference · LGTM sites</title>
+    <meta
+      name="description"
+      content="Every setting, browser call and server call of an LGTM site."
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="mark" href="/">LGTM <span>sites</span></a>
+      <nav class="links" aria-label="Documents">
+        <a href="/reference">Building a site</a>
+        <a href="/reference?doc=lgtm-setup">Setting up</a>
+        <a href="/llms.txt">For agents</a>
+      </nav>
+    </header>
+    <main class="page">
+      <p class="status">
+        This page is the same text agents are given, so the two cannot drift
+        apart.
+      </p>
+      <article id="doc" class="doc"><p>Loading…</p></article>
+    </main>
+    <script type="module">
+      import { render } from "/lib/markdown.js";
+
+      const names = ["lgtm-site", "lgtm-setup"];
+      const asked = new URLSearchParams(location.search).get("doc");
+      const name = names.includes(asked) ? asked : "lgtm-site";
+      const target = document.querySelector("#doc");
+      try {
+        const res = await fetch(`/skills/${name}/SKILL.md`);
+        if (!res.ok) throw new Error(String(res.status));
+        // Drop the skill's front matter; render() escapes everything else.
+        const text = (await res.text()).replace(/^---\n[\s\S]*?\n---\n/, "");
+        target.innerHTML = render(text);
+      } catch {
+        target.textContent = "The reference could not be loaded.";
+      }
+    </script>
+  </body>
+</html>

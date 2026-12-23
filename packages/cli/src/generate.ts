@@ -102,7 +102,15 @@ export function wranglerConfig(
       binding: "ASSETS",
       // A public site's files skip the Worker; any other site's must not.
       run_worker_first:
-        config.access.mode === "public" ? ["/_lgtm/*", "/api", "/api/*"] : true,
+        config.access.mode === "public"
+          ? [
+              "/_lgtm/*",
+              "/api",
+              "/api/*",
+              // Exported files need the Worker to add their CORS headers.
+              ...config.exports.map((path) => `/${path}`),
+            ]
+          : true,
       not_found_handling: "404-page",
     },
     observability: { enabled: true },

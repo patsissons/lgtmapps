@@ -1,0 +1,15 @@
+{
+  "name": "lgtmapps",
+  "description": "Skills for building and deploying LGTM sites.",
+  "owner": {
+    "name": "Patrick Sissons",
+    "url": "https://github.com/patsissons"
+  },
+  "plugins": [
+    {
+      "name": "lgtm",
+      "source": "./",
+      "description": "Skills for setting up, building, deploying and previewing LGTM sites."
+    }
+  ]
+}

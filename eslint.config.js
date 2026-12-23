@@ -4,7 +4,16 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "coverage", "**/.lgtm", "site/lgtm.js", "site/cli.mjs"] },
+  {
+    ignores: [
+      "dist",
+      "coverage",
+      "**/.lgtm",
+      "site/lgtm.js",
+      "site/cli.mjs",
+      "site/lib",
+    ],
+  },
   {
     files: ["**/*.ts"],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

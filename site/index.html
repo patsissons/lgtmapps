@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LGTM sites: plain files in, a whole web app out</title>
+    <meta
+      name="description"
+      content="A framework for small web sites made of plain HTML, CSS and JS, each deployed as its own Cloudflare Worker with sign-in, a database, files, realtime and AI."
+    />
+    <meta property="og:title" content="LGTM sites" />
+    <meta
+      property="og:description"
+      content="Plain HTML, CSS and JS in. A deployed site with sign-in, a database, files, realtime and AI out."
+    />
+    <meta property="og:url" content="https://apps.lgtm.page/" />
+    <meta name="theme-color" content="#1a7f37" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="mark" href="/">LGTM <span>sites</span></a>
+      <nav class="links" aria-label="Sections">
+        <a href="#demo">Live demo</a>
+        <a href="#how">How it works</a>
+        <a href="/reference">Reference</a>
+        <a href="/llms.txt">For agents</a>
+        <a href="https://github.com/patsissons/lgtmapps">Source</a>
+      </nav>
+    </header>
+
+    <main class="page wide">
+      <p class="eyebrow">apps.lgtm.page</p>
+      <h1>Plain files in.<br />A whole web app out.</h1>
+      <p class="lede">
+        An LGTM site is a folder of HTML, CSS and JavaScript. One command puts
+        it at its own address as its own Cloudflare Worker, with sign-in, a
+        database, file storage, server routes, realtime and AI. No build step,
+        no framework, and every site owns its look.
+      </p>
+
+      <div class="prompt">
+        <p>
+          Give this to a coding agent to go from nothing to a deployed site:
+        </p>
+        <pre><code>Read https://apps.lgtm.page/llms.txt, then build and deploy an LGTM site that …</code></pre>
+      </div>
+
+      <h2 id="demo">Everything below is running on this page</h2>
+      <p class="lede">
+        This site is an LGTM site. Each card uses one platform feature through
+        <code>lgtm.js</code>, with the rule from this site's
+        <code>lgtm.json</code> that allows it.
+      </p>
+
+      <div class="grid">
+        <section class="card" aria-labelledby="d-auth">
+          <h3 id="d-auth">Sign-in</h3>
+          <p>
+            GitHub or Google through auth.lgtm.page. The session is an HttpOnly
+            cookie on this site.
+          </p>
+          <div class="row">
+            <button id="auth-button" class="primary" disabled>…</button>
+          </div>
+          <p id="auth-status" class="status">Checking…</p>
+          <pre
+            class="how"
+          ><code>await lgtm.ready; lgtm.user; lgtm.auth.login()</code></pre>
+        </section>
+
+        <section class="card" aria-labelledby="d-api">
+          <h3 id="d-api">API route</h3>
+          <p>
+            A file at <code>api/hello.js</code> is the route
+            <code>/api/hello</code>, running in the Worker.
+          </p>
+          <div class="row">
+            <button id="api-button">Call /api/hello</button>
+          </div>
+          <pre id="api-out" class="out"></pre>
+          <pre
+            class="how"
+          ><code>export function GET(ctx) { return { hello: ctx.user?.name } }</code></pre>
+        </section>
+
+        <section class="card" aria-labelledby="d-db">
+          <h3 id="d-db">Database</h3>
+          <p>
+            Notes only you can read. Changes arrive live on the
+            <code>db:notes</code> channel.
+          </p>
+          <form id="db-form" class="row">
+            <input
+              id="db-input"
+              type="text"
+              maxlength="200"
+              placeholder="A note to yourself"
+              aria-label="Note"
+            />
+            <button class="primary">Add</button>
+          </form>
+          <ul id="db-list" class="plain"></ul>
+          <p id="db-status" class="status"></p>
+          <pre
+            class="how"
+          ><code>"notes": { "read": "owner", "create": "user", "delete": "owner" }</code></pre>
+        </section>
+
+        <section class="card" aria-labelledby="d-files">
+          <h3 id="d-files">Files</h3>
+          <p>
+            Upload a small image. It is stored in this site's bucket, visible
+            only to you.
+          </p>
+          <div class="row">
+            <input
+              id="file-input"
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              aria-label="Image to upload"
+            />
+          </div>
+          <div id="file-list" class="thumbs"></div>
+          <p id="file-status" class="status"></p>
+          <pre
+            class="how"
+          ><code>"demo/": { "read": "owner", "write": "owner", "maxBytes": 500000 }</code></pre>
+        </section>
+
+        <section class="card" aria-labelledby="d-rt">
+          <h3 id="d-rt">Realtime</h3>
+          <p>
+            Everyone with this page open is on one channel. Open a second tab
+            and wave.
+          </p>
+          <div class="row">
+            <button id="rt-wave" class="primary" disabled>Wave</button>
+            <label><input id="rt-sse" type="checkbox" /> use SSE</label>
+          </div>
+          <p id="rt-presence" class="status">Connecting…</p>
+          <ul id="rt-log" class="plain"></ul>
+          <pre
+            class="how"
+          ><code>lgtm.realtime.channel("lobby").on("wave", fn)</code></pre>
+        </section>
+
+        <section class="card" aria-labelledby="d-ai">
+          <h3 id="d-ai">AI</h3>
+          <p>
+            One cheap model, a fixed system prompt, a message that must match a
+            template, and a turn every 30 seconds. Signed-in users only.
+          </p>
+          <form id="ai-form" class="row">
+            <input
+              id="ai-input"
+              type="text"
+              maxlength="40"
+              pattern="[A-Za-z0-9 .'\-]{1,40}"
+              placeholder="A name"
+              aria-label="Name to greet"
+              required
+            />
+            <button class="primary">Greet</button>
+          </form>
+          <pre id="ai-out" class="out"></pre>
+          <pre
+            class="how"
+          ><code>for await (const text of lgtm.ai.stream({ messages })) …</code></pre>
+        </section>
+
+        <section class="card" aria-labelledby="d-share">
+          <h3 id="d-share">Shared scripts</h3>
+          <p>
+            Any LGTM site can export scripts for others. This editor is
+            <code>/lib/editor.js</code>, served from here to any site.
+          </p>
+          <div id="editor"></div>
+          <pre
+            class="how"
+          ><code>import { createEditor } from "https://apps.lgtm.page/lib/editor.js"</code></pre>
+        </section>
+      </div>
+
+      <h2 id="how">How it works</h2>
+      <div class="page" style="padding: 0; margin: 0">
+        <p>An LGTM site is this folder, and nothing else:</p>
+        <pre><code>my-site/
+  lgtm.json     name, access, and the rules for everything below
+  site/         html, css, js, images: served as they are
+  api/          optional server routes: api/todos/[id].js -> /api/todos/:id
+  migrations/   optional SQL for the site's database
+  .env          the site's own secrets</code></pre>
+        <p>
+          <code>lgtm deploy</code> turns it into one Cloudflare Worker at
+          <code>&lt;name&gt;.lgtm.page</code> and creates only what the site
+          asks for: a D1 database, an R2 bucket, a Durable Object for realtime,
+          and an OpenRouter key capped for that site alone. Nothing is shared
+          between sites, so one site's data, rules and spending cannot touch
+          another's.
+        </p>
+        <p>
+          Everything is denied until <code>lgtm.json</code> allows it, and the
+          Worker is what enforces it: who may open the site, who may read or
+          write each collection and file prefix, who may listen to or publish on
+          each channel, and which models, users and budgets AI may use. The file
+          is bundled into the Worker and never served.
+        </p>
+        <p>
+          Pages load one module, <a href="/lgtm.js"><code>lgtm.js</code></a
+          >, from this site. Sites share anything else the same way: list files
+          under <code>exports</code> and other sites import them by URL.
+        </p>
+        <p>
+          Every pull request can get its own complete copy of the site, with its
+          own data, at
+          <code>&lt;name&gt;-pr-&lt;N&gt;.lgtm.page</code>, removed when the
+          pull request closes. <code>lgtm ci setup</code> writes the workflows.
+        </p>
+        <p>
+          The <a href="/reference">reference</a> has every setting and call. To
+          use the framework on your own domain, see
+          <a href="/reference?doc=lgtm-setup">setting up</a>.
+        </p>
+      </div>
+    </main>
+
+    <footer>
+      LGTM sites ·
+      <a href="https://github.com/patsissons/lgtmapps">patsissons/lgtmapps</a> ·
+      part of
+      <a href="https://lgtm.page">lgtm.page</a>
+    </footer>
+
+    <script type="module" src="/demo.js"></script>
+  </body>
+</html>

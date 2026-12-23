@@ -3,7 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.browser.tsbuildinfo"
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.browser.tsbuildinfo",
+    "allowJs": true,
+    "checkJs": false
   },
   "include": ["packages/client/src", "packages/modules/src"]
 }

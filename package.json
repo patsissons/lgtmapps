@@ -11,7 +11,7 @@
     ]
   },
   "scripts": {
-    "build": "node scripts/build.ts",
+    "build": "node scripts/build.ts && node scripts/site.ts",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -19,7 +19,9 @@
     "format:check": "prettier --check .",
     "lint": "eslint .",
     "validate": "pnpm format:check && pnpm typecheck && pnpm lint && pnpm test",
-    "format-and-validate": "pnpm format && pnpm validate"
+    "format-and-validate": "pnpm format && pnpm validate",
+    "dev": "pnpm build && node dist/cli.mjs dev",
+    "deploy": "pnpm build && node dist/cli.mjs deploy"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261011.1",

@@ -24,6 +24,17 @@ await build({
   platform: "neutral",
 });
 
+// Shared modules, one self-contained file each, for any LGTM site to import.
+for (const name of ["markdown", "editor"]) {
+  await build({
+    ...common,
+    entryPoints: [`packages/modules/src/${name}.js`],
+    outfile: `dist/lib/${name}.js`,
+    platform: "browser",
+    minify: true,
+  });
+}
+
 // The CLI carries the runtime it deploys, so a CLI version is a runtime
 // version and a deploy needs nothing but the one file.
 const runtimeText: Plugin = {

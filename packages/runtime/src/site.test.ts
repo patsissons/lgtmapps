@@ -410,3 +410,23 @@ test("a bad lgtm.json stops the Worker from starting", () => {
     createSite({ config: { name: "my-site", access: "everyone" } }),
   ).toThrow(/access must be/);
 });
+
+test("exported files are public and loadable from any origin, even on a gated site", async () => {
+  const s = site({ access: "signed-in", exports: ["lib/*"] });
+  const res = await s.request("/lib/chart.js", {
+    headers: { origin: "https://other.lgtm.page" },
+  });
+  expect(await res.text()).toBe("asset /lib/chart.js");
+  expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  expect(res.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
+  // Everything else on the site is still behind sign-in, and gets no CORS.
+  const other = await s.request("/app.js");
+  expect(other.status).toBe(401);
+  expect(other.headers.get("access-control-allow-origin")).toBeNull();
+  expect((await s.request("/lib/chart.js", { method: "POST" })).status).toBe(
+    401,
+  );
+  expect(await (await s.request("/_lgtm/v1/exports")).json()).toEqual({
+    exports: ["lib/*"],
+  });
+});

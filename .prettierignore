@@ -5,3 +5,8 @@ playwright-report/
 test-results/
 .wrangler/
 .lgtm/
+site/lgtm.js
+site/cli.mjs
+site/lib/
+site/skills/
+packages/modules/src/markdown/

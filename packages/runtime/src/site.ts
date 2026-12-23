@@ -1,7 +1,7 @@
 import { checkAccess } from "./access.ts";
 import { handleAi } from "./ai.ts";
 import { currentUser, handleAuth, type AuthEnv, type User } from "./auth.ts";
-import { parseConfig, type SiteConfig } from "./config.ts";
+import { isExported, parseConfig, type SiteConfig } from "./config.ts";
 import { DocStore, handleDb } from "./db.ts";
 import { handleFiles } from "./files.ts";
 import type { Publication } from "./event-log.ts";
@@ -134,6 +134,25 @@ export function createSite(definition: SiteDefinition) {
           authOptions,
         );
       }
+    }
+
+    // Exported files are for other sites to load, so they are public and
+    // readable from any origin, whatever this site's own access rule says.
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      isExported(config.exports, pathname)
+    ) {
+      const asset = await env.ASSETS.fetch(request);
+      const headers = new Headers(asset.headers);
+      headers.set("access-control-allow-origin", "*");
+      headers.set("cross-origin-resource-policy", "cross-origin");
+      return new Response(asset.body, { status: asset.status, headers });
+    }
+    if (platform && pathname === `${API_PREFIX}/exports`) {
+      return json(
+        { exports: config.exports },
+        { headers: { "access-control-allow-origin": "*" } },
+      );
     }
 
     const user = await currentUser(request, env);
