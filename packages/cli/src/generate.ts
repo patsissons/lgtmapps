@@ -67,6 +67,21 @@ export interface WranglerOptions {
   authIssuer: string;
   /** Local `lgtm dev`: no routes, and the sign-in stub is on. */
   dev?: boolean;
+  /** The site's D1 database, if it has one. Locally any id will do. */
+  d1?: { name: string; id: string; migrations: boolean };
+  /** The site's R2 bucket, if it has one. */
+  r2?: { bucket: string };
+}
+
+/** Which storage an LGTM site needs, from its lgtm.json and folders. */
+export function storageNeeds(
+  config: SiteConfig,
+  hasMigrations: boolean,
+): { d1: boolean; r2: boolean } {
+  return {
+    d1: config.db !== undefined || hasMigrations,
+    r2: config.files !== undefined,
+  };
 }
 
 /** The wrangler config, written to `.lgtm/`, so paths are relative to it. */
@@ -92,6 +107,23 @@ export function wranglerConfig(
     ...(dev
       ? {}
       : { routes: [{ pattern: options.target.host, custom_domain: true }] }),
+    ...(options.d1
+      ? {
+          d1_databases: [
+            {
+              binding: "DB",
+              database_name: options.d1.name,
+              database_id: options.d1.id,
+              ...(options.d1.migrations
+                ? { migrations_dir: "../migrations" }
+                : {}),
+            },
+          ],
+        }
+      : {}),
+    ...(options.r2
+      ? { r2_buckets: [{ binding: "FILES", bucket_name: options.r2.bucket }] }
+      : {}),
     vars: {
       LGTM_AUTH_ISSUER: options.authIssuer,
       ...(dev ? { LGTM_DEV: "1" } : {}),

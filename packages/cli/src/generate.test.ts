@@ -1,6 +1,11 @@
 import { expect, test } from "vitest";
 import { parseConfig } from "../../runtime/src/config.ts";
-import { target, workerSource, wranglerConfig } from "./generate.ts";
+import {
+  storageNeeds,
+  target,
+  workerSource,
+  wranglerConfig,
+} from "./generate.ts";
 
 const config = parseConfig({ name: "my-site" });
 
@@ -62,4 +67,36 @@ test("production gets its custom domain and no dev flag; dev the reverse", () =>
   const local = wranglerConfig({ ...options, dev: true });
   expect(local.routes).toBeUndefined();
   expect(local.vars).toMatchObject({ LGTM_DEV: "1" });
+});
+
+test("storage is bound only when the site asks for it", () => {
+  expect(storageNeeds(config, false)).toEqual({ d1: false, r2: false });
+  expect(storageNeeds(config, true)).toEqual({ d1: true, r2: false });
+  const full = parseConfig({ name: "my-site", db: {}, files: {} });
+  expect(storageNeeds(full, false)).toEqual({ d1: true, r2: true });
+
+  const options = {
+    config: full,
+    target: target(full, "lgtm.page"),
+    authIssuer: "https://auth.lgtm.page",
+  };
+  const bare = wranglerConfig(options);
+  expect(bare.d1_databases).toBeUndefined();
+  expect(bare.r2_buckets).toBeUndefined();
+  const bound = wranglerConfig({
+    ...options,
+    d1: { name: "lgtm-my-site", id: "abc", migrations: true },
+    r2: { bucket: "lgtm-my-site" },
+  });
+  expect(bound.d1_databases).toEqual([
+    {
+      binding: "DB",
+      database_name: "lgtm-my-site",
+      database_id: "abc",
+      migrations_dir: "../migrations",
+    },
+  ]);
+  expect(bound.r2_buckets).toEqual([
+    { binding: "FILES", bucket_name: "lgtm-my-site" },
+  ]);
 });

@@ -1,3 +1,8 @@
+import { ConfigError } from "./config-error.ts";
+import { parseRule, type Rule } from "./rules.ts";
+
+export { ConfigError };
+
 /** Who may open an LGTM site at all: its pages, assets and API routes. */
 export type Access =
   | { mode: "public" }
@@ -15,14 +20,33 @@ export interface SiteConfig {
   };
   /** Names of `.env` values the CLI pushes as Worker secrets. */
   secrets: string[];
+  /** Document collections a browser may use; absent means no database. */
+  db?: { collections: Record<string, CollectionRules> };
+  /** File prefixes a browser may use; absent means no file storage. */
+  files?: { rules: FileRule[] };
 }
 
-export class ConfigError extends Error {
-  constructor(message: string) {
-    super(`lgtm.json: ${message}`);
-    this.name = "ConfigError";
-  }
+export interface CollectionRules {
+  read: Rule;
+  create: Rule;
+  update: Rule;
+  delete: Rule;
 }
+
+export interface FileRule {
+  /** `avatars/`, or `""` for every path. The longest matching prefix wins. */
+  prefix: string;
+  read: Rule;
+  write: Rule;
+  maxBytes: number;
+  /** Content-type globs such as `image/*`; empty means any type. */
+  types: string[];
+}
+
+export const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** One request body on Workers may not be larger than this. */
+export const HARD_MAX_FILE_BYTES = 100 * 1024 * 1024;
+export const COLLECTION_NAME = /^[a-z][a-z0-9_]{0,39}$/;
 
 /** A DNS label short enough to leave room for a preview suffix. */
 export const SITE_NAME = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
@@ -33,7 +57,8 @@ const KNOWN_KEYS = new Set([
   "access",
   "auth",
   "secrets",
-  "runtime",
+  "db",
+  "files",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -109,5 +134,104 @@ export function parseConfig(raw: unknown): SiteConfig {
       throw new ConfigError(`secret "${name}" uses a reserved prefix`);
     }
   }
-  return { name: raw.name, access: parseAccess(raw.access), auth, secrets };
+  const config: SiteConfig = {
+    name: raw.name,
+    access: parseAccess(raw.access),
+    auth,
+    secrets,
+  };
+  if (raw.db !== undefined) config.db = parseDb(raw.db);
+  if (raw.files !== undefined) config.files = parseFiles(raw.files);
+  return config;
+}
+
+function onlyKeys(
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+  what: string,
+): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key))
+      throw new ConfigError(`${what} has an unknown key "${key}"`);
+  }
+}
+
+function parseDb(raw: unknown): NonNullable<SiteConfig["db"]> {
+  if (!isRecord(raw)) throw new ConfigError("db must be an object");
+  onlyKeys(raw, ["collections"], "db");
+  const collections: Record<string, CollectionRules> = {};
+  if (raw.collections !== undefined) {
+    if (!isRecord(raw.collections))
+      throw new ConfigError("db.collections must be an object");
+    for (const [name, rules] of Object.entries(raw.collections)) {
+      const what = `db.collections.${name}`;
+      if (!COLLECTION_NAME.test(name)) {
+        throw new ConfigError(
+          `${what}: a collection name is lowercase letters, digits and underscores`,
+        );
+      }
+      if (!isRecord(rules)) throw new ConfigError(`${what} must be an object`);
+      onlyKeys(rules, ["read", "create", "update", "delete"], what);
+      const create = parseRule(rules.create, `${what}.create`);
+      collections[name] = {
+        read: parseRule(rules.read, `${what}.read`),
+        // Whoever creates an item owns it, so "owner" here means "user".
+        create: create === "owner" ? "user" : create,
+        update: parseRule(rules.update, `${what}.update`),
+        delete: parseRule(rules.delete, `${what}.delete`),
+      };
+    }
+  }
+  return { collections };
+}
+
+function parseFiles(raw: unknown): NonNullable<SiteConfig["files"]> {
+  if (!isRecord(raw)) throw new ConfigError("files must be an object");
+  onlyKeys(raw, ["rules"], "files");
+  const rules: FileRule[] = [];
+  if (raw.rules !== undefined) {
+    if (!isRecord(raw.rules))
+      throw new ConfigError(
+        "files.rules must be an object keyed by path prefix",
+      );
+    for (const [prefix, rule] of Object.entries(raw.rules)) {
+      const what = `files.rules["${prefix}"]`;
+      const folders = prefix.split("/").slice(0, -1);
+      if (
+        prefix !== "" &&
+        (!/^(?:[A-Za-z0-9._-]+\/)+$/.test(prefix) ||
+          folders.some((part) => part === "." || part === ".."))
+      ) {
+        throw new ConfigError(
+          `${what}: a prefix is "" or folder names each ending in "/"`,
+        );
+      }
+      if (!isRecord(rule)) throw new ConfigError(`${what} must be an object`);
+      onlyKeys(rule, ["read", "write", "maxBytes", "types"], what);
+      const maxBytes = rule.maxBytes ?? DEFAULT_MAX_FILE_BYTES;
+      if (
+        typeof maxBytes !== "number" ||
+        !Number.isInteger(maxBytes) ||
+        maxBytes < 1 ||
+        maxBytes > HARD_MAX_FILE_BYTES
+      ) {
+        throw new ConfigError(
+          `${what}.maxBytes must be a whole number from 1 to ${HARD_MAX_FILE_BYTES}`,
+        );
+      }
+      rules.push({
+        prefix,
+        read: parseRule(rule.read, `${what}.read`),
+        write: parseRule(rule.write, `${what}.write`),
+        maxBytes,
+        types:
+          rule.types === undefined
+            ? []
+            : stringList(rule.types, `${what}.types`),
+      });
+    }
+  }
+  // Longest prefix first, so the first match is the most specific.
+  rules.sort((a, b) => b.prefix.length - a.prefix.length);
+  return { rules };
 }

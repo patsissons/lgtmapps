@@ -1,5 +1,10 @@
 import { writeBuild } from "../build.ts";
-import { workerExists, type Cloudflare } from "../cloudflare.ts";
+import {
+  deleteD1,
+  deleteR2,
+  workerExists,
+  type Cloudflare,
+} from "../cloudflare.ts";
 import { loadProject } from "../project.ts";
 import { wrangler } from "../run.ts";
 import { loadSettings, requireSettings } from "../settings.ts";
@@ -27,17 +32,24 @@ export async function destroy(
     token: required.CLOUDFLARE_API_TOKEN,
     accountId: required.CLOUDFLARE_ACCOUNT_ID,
   };
-  if (!(await workerExists(account, target.worker))) {
-    console.log(`Nothing to remove: ${target.host} is not deployed.`);
-    return 0;
+  const removed: string[] = [];
+  if (await workerExists(account, target.worker)) {
+    await wrangler(["delete", "--config", configPath, "--force"], {
+      cwd,
+      env: {
+        CLOUDFLARE_API_TOKEN: account.token,
+        CLOUDFLARE_ACCOUNT_ID: account.accountId,
+      },
+    });
+    removed.push("Worker");
   }
-  await wrangler(["delete", "--config", configPath, "--force"], {
-    cwd,
-    env: {
-      CLOUDFLARE_API_TOKEN: account.token,
-      CLOUDFLARE_ACCOUNT_ID: account.accountId,
-    },
-  });
-  console.log(`Removed https://${target.host}`);
+  // Looked up by name, so storage goes even if lgtm.json no longer asks for it.
+  if (await deleteD1(account, target.worker)) removed.push("database");
+  if (await deleteR2(account, target.worker)) removed.push("files");
+  console.log(
+    removed.length > 0
+      ? `Removed https://${target.host} (${removed.join(", ")})`
+      : `Nothing to remove: ${target.host} is not deployed.`,
+  );
   return 0;
 }
