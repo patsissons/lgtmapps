@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resolvesPublicly } from "./commands/deploy.ts";
+import { resolvesPublicly } from "./health.ts";
 
 const answer = (body: unknown, status = 200) =>
   (async () => Response.json(body, { status })) as typeof fetch;

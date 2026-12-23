@@ -9,6 +9,7 @@ import {
 } from "../cloudflare.ts";
 import { storageNeeds, target as targetOf } from "../generate.ts";
 import { ensureSiteKey, parseLimit, resolveModels } from "../openrouter.ts";
+import { resolvesPublicly } from "../health.ts";
 import { loadProject } from "../project.ts";
 import { wrangler } from "../run.ts";
 import { loadSettings, requireSettings } from "../settings.ts";
@@ -152,24 +153,4 @@ export async function deploy(
     `not yet\n\nThe deploy succeeded but https://${target.host} is not answering yet. A new host's certificate can take a few minutes.`,
   );
   return 1;
-}
-
-/** Asks a public resolver, over HTTPS, whether the host has an address. */
-export async function resolvesPublicly(
-  host: string,
-  fetcher: typeof fetch = fetch,
-): Promise<boolean> {
-  try {
-    const res = await fetcher(
-      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
-      {
-        headers: { accept: "application/dns-json" },
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    const body = (await res.json()) as { Status?: number; Answer?: unknown[] };
-    return res.ok && body.Status === 0 && (body.Answer?.length ?? 0) > 0;
-  } catch {
-    return false;
-  }
 }
