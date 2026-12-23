@@ -28,7 +28,7 @@
     }
   },
   "ai": {
-    "models": ["fast"],
+    "models": ["cheap"],
     "system": "You write one short, warm greeting for the person named. One sentence, no preamble.",
     "messagePatterns": {
       "user": "Write a one-line greeting for [A-Za-z0-9 .'-]{1,40}\\."
