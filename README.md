@@ -65,7 +65,7 @@ what apps.lgtm.page serves (`lgtm.js`, `cli.mjs`, `lib/`, `skills/`) into
 pnpm install
 pnpm validate   # format check, typecheck, lint, unit tests
 pnpm dev        # build, then run apps.lgtm.page locally on :8787
-pnpm deploy     # build, then deploy apps.lgtm.page
+pnpm run deploy # build, then deploy apps.lgtm.page
 ```
 
 Deploying needs the settings in `.env.example`, kept in `~/.lgtm.env` or a

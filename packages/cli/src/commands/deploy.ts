@@ -140,8 +140,36 @@ export async function deploy(
     console.log(`live\n\n  https://${target.host}`);
     return 0;
   }
+  // A machine that looked the host up before it existed can keep "no such
+  // host" cached for a while, though the rest of the world resolves it.
+  if (await resolvesPublicly(target.host)) {
+    console.log(
+      `deployed\n\n  https://${target.host}\n\nThe site is live and resolves on public DNS, but this machine could not reach it yet: its DNS cache is probably stale. It will clear on its own.`,
+    );
+    return 0;
+  }
   console.log(
     `not yet\n\nThe deploy succeeded but https://${target.host} is not answering yet. A new host's certificate can take a few minutes.`,
   );
   return 1;
+}
+
+/** Asks a public resolver, over HTTPS, whether the host has an address. */
+export async function resolvesPublicly(
+  host: string,
+  fetcher: typeof fetch = fetch,
+): Promise<boolean> {
+  try {
+    const res = await fetcher(
+      `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(host)}&type=A`,
+      {
+        headers: { accept: "application/dns-json" },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    const body = (await res.json()) as { Status?: number; Answer?: unknown[] };
+    return res.ok && body.Status === 0 && (body.Answer?.length ?? 0) > 0;
+  } catch {
+    return false;
+  }
 }
