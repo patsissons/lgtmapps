@@ -72,6 +72,8 @@ export interface WranglerOptions {
   d1?: { name: string; id: string; migrations: boolean };
   /** The site's R2 bucket, if it has one. */
   r2?: { bucket: string };
+  /** Model alias -> OpenRouter id, for the models this site may call. */
+  aiModels?: Record<string, string>;
 }
 
 /** Which storage an LGTM site needs, from its lgtm.json and folders. */
@@ -80,7 +82,8 @@ export function storageNeeds(
   hasMigrations: boolean,
 ): { d1: boolean; r2: boolean } {
   return {
-    d1: config.db !== undefined || hasMigrations,
+    // AI keeps each user's usage in the database.
+    d1: config.db !== undefined || config.ai !== undefined || hasMigrations,
     r2: config.files !== undefined,
   };
 }
@@ -133,6 +136,9 @@ export function wranglerConfig(
     vars: {
       LGTM_AUTH_ISSUER: options.authIssuer,
       ...(dev ? { LGTM_DEV: "1" } : {}),
+      ...(options.aiModels
+        ? { LGTM_AI_MODELS: JSON.stringify(options.aiModels) }
+        : {}),
     },
   };
 }

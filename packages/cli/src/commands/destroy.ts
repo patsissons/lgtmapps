@@ -5,6 +5,7 @@ import {
   workerExists,
   type Cloudflare,
 } from "../cloudflare.ts";
+import { deleteKey } from "../openrouter.ts";
 import { loadProject } from "../project.ts";
 import { wrangler } from "../run.ts";
 import { loadSettings, requireSettings } from "../settings.ts";
@@ -46,6 +47,10 @@ export async function destroy(
   // Looked up by name, so storage goes even if lgtm.json no longer asks for it.
   if (await deleteD1(account, target.worker)) removed.push("database");
   if (await deleteR2(account, target.worker)) removed.push("files");
+  const managementKey = settings.all.OPENROUTER_MANAGEMENT_KEY;
+  if (managementKey && (await deleteKey({ managementKey }, target.worker))) {
+    removed.push("AI key");
+  }
   console.log(
     removed.length > 0
       ? `Removed https://${target.host} (${removed.join(", ")})`
