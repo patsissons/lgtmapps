@@ -25,6 +25,11 @@ export interface AiPolicy {
   rateLimitSeconds: number;
   /** Tokens (input + output) one user may spend per UTC day. */
   dailyTokens: number;
+  /**
+   * Tokens all users together may spend per UTC day. Signing in is free, so
+   * per-user limits alone do not bound someone who makes many accounts.
+   */
+  siteDailyTokens: number;
 }
 
 export const AI_DEFAULTS = {
@@ -35,6 +40,7 @@ export const AI_DEFAULTS = {
   maxImageBytes: 4 * 1024 * 1024,
   rateLimitSeconds: 10,
   dailyTokens: 50_000,
+  siteDailyTokens: 500_000,
 } as const;
 
 const HARD_MAX: Record<keyof typeof AI_DEFAULTS, number> = {
@@ -45,6 +51,7 @@ const HARD_MAX: Record<keyof typeof AI_DEFAULTS, number> = {
   maxImageBytes: 8 * 1024 * 1024,
   rateLimitSeconds: 86_400,
   dailyTokens: 10_000_000,
+  siteDailyTokens: 100_000_000,
 };
 
 export const MODEL_ALIAS = /^[a-z0-9][a-z0-9._-]{0,39}$/;

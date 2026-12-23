@@ -1,0 +1,43 @@
+{
+  "name": "apps",
+  "access": "public",
+  "exports": ["lgtm.js", "lib/*"],
+  "db": {
+    "collections": {
+      "notes": {
+        "read": "owner",
+        "create": "user",
+        "update": "owner",
+        "delete": "owner"
+      }
+    }
+  },
+  "files": {
+    "rules": {
+      "demo/": {
+        "read": "owner",
+        "write": "owner",
+        "maxBytes": 500000,
+        "types": ["image/png", "image/jpeg", "image/webp", "image/gif"]
+      }
+    }
+  },
+  "realtime": {
+    "channels": {
+      "lobby": { "subscribe": "public", "publish": "user" }
+    }
+  },
+  "ai": {
+    "models": ["fast"],
+    "system": "You write one short, warm greeting for the person named. One sentence, no preamble.",
+    "messagePatterns": {
+      "user": "Write a one-line greeting for [A-Za-z0-9 .'-]{1,40}\\."
+    },
+    "maxMessages": 1,
+    "maxChars": 80,
+    "maxTokens": 60,
+    "rateLimitSeconds": 30,
+    "dailyTokens": 3000,
+    "siteDailyTokens": 60000
+  }
+}

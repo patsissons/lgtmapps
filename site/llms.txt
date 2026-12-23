@@ -1,0 +1,39 @@
+# LGTM sites
+
+> An LGTM site is a folder of plain HTML, CSS and JS deployed as its own Cloudflare Worker at <name>.lgtm.page, with sign-in, a database, file storage, server API routes, realtime channels and AI. No build step and no shared design. This file tells an agent how to build and deploy one.
+
+Always call it an "LGTM site".
+
+## To build and deploy an LGTM site
+
+1. Read the skill, which is the complete reference:
+   https://apps.lgtm.page/skills/lgtm-site/SKILL.md
+2. Check the CLI is installed: `lgtm --version`. If it is not, or a deploy
+   reports a missing setting, follow
+   https://apps.lgtm.page/skills/lgtm-setup/SKILL.md
+3. Then:
+
+   ```sh
+   lgtm new <name> && cd <name>
+   # write site/, api/ and lgtm.json
+   lgtm dev          # check it at http://localhost:8787
+   lgtm deploy       # prints the live address
+   ```
+
+The settings in ~/.lgtm.env are the user's secrets. Never print them, put
+them on a command line, or commit them. If one is missing, say which and
+stop.
+
+In Claude Code the same skills install as a plugin:
+`/plugin marketplace add patsissons/lgtmapps` then `/plugin install lgtm@lgtmapps`.
+
+## What is served here
+
+- [Skill: building an LGTM site](https://apps.lgtm.page/skills/lgtm-site/SKILL.md): lgtm.json, lgtm.js, API routes, AI policy, safety rules
+- [Skill: setting up](https://apps.lgtm.page/skills/lgtm-setup/SKILL.md): installing the CLI, ~/.lgtm.env, using your own domain
+- [lgtm.js](https://apps.lgtm.page/lgtm.js): the browser module every LGTM site loads
+- [cli.mjs](https://apps.lgtm.page/cli.mjs): the `lgtm` CLI, one file, Node 22+
+- [lib/markdown.js](https://apps.lgtm.page/lib/markdown.js): safe markdown to HTML
+- [lib/editor.js](https://apps.lgtm.page/lib/editor.js): a textarea with live markdown preview
+- [Live demo](https://apps.lgtm.page/): every feature running on one page
+- [Source](https://github.com/patsissons/lgtmapps)

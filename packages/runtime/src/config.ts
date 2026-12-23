@@ -25,6 +25,12 @@ export interface SiteConfig {
   db?: { collections: Record<string, CollectionRules> };
   /** File prefixes a browser may use; absent means no file storage. */
   files?: { rules: FileRule[] };
+  /**
+   * Files under `site/` that other sites may load as scripts or styles:
+   * exact paths (`lgtm.js`) or folders (`lib/*`). They are served to anyone,
+   * from any origin, even when the site itself needs sign-in.
+   */
+  exports: string[];
   /** The AI policy; absent means the site has no AI. */
   ai?: AiPolicy;
   /** Realtime channels a browser may use, by name or `name/*`. */
@@ -66,6 +72,7 @@ const KNOWN_KEYS = new Set([
   "files",
   "realtime",
   "ai",
+  "exports",
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -146,6 +153,7 @@ export function parseConfig(raw: unknown): SiteConfig {
     access: parseAccess(raw.access),
     auth,
     secrets,
+    exports: parseExports(raw.exports),
   };
   if (raw.db !== undefined) config.db = parseDb(raw.db);
   if (raw.files !== undefined) config.files = parseFiles(raw.files);
@@ -274,4 +282,36 @@ function parseRealtime(raw: unknown): NonNullable<SiteConfig["realtime"]> {
     }
   }
   return { channels };
+}
+
+const EXPORT_PATH = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*(?:\/\*)?$/;
+
+function parseExports(raw: unknown): string[] {
+  if (raw === undefined) return [];
+  const exports = stringList(raw, "exports");
+  for (const path of exports) {
+    const parts = path.replace(/\/\*$/, "").split("/");
+    if (
+      !EXPORT_PATH.test(path) ||
+      parts.some((part) => part === "." || part === "..")
+    ) {
+      throw new ConfigError(
+        `exports: "${path}" must be a path under site/, such as "lib/chart.js" or "lib/*"`,
+      );
+    }
+  }
+  return exports;
+}
+
+/** Whether a request path is one of the site's exported files. */
+export function isExported(
+  exports: readonly string[],
+  pathname: string,
+): boolean {
+  const path = pathname.slice(1);
+  return exports.some((entry) =>
+    entry.endsWith("/*")
+      ? path.startsWith(entry.slice(0, -1)) && path.length > entry.length - 1
+      : path === entry,
+  );
 }

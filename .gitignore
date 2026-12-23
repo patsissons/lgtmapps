@@ -7,6 +7,12 @@ dist/
 # generated per deploy by the lgtm CLI
 .lgtm/
 
+# copied into the apps.lgtm.page site by scripts/site.ts
+/site/lgtm.js
+/site/cli.mjs
+/site/lib/
+/site/skills/
+
 # test output
 test-results/
 playwright-report/

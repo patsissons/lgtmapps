@@ -9,6 +9,7 @@ import {
 } from "../cloudflare.ts";
 import { storageNeeds, target as targetOf } from "../generate.ts";
 import { ensureSiteKey, parseLimit, resolveModels } from "../openrouter.ts";
+import { resolvesPublicly } from "../health.ts";
 import { loadProject } from "../project.ts";
 import { wrangler } from "../run.ts";
 import { loadSettings, requireSettings } from "../settings.ts";
@@ -138,6 +139,14 @@ export async function deploy(
   process.stdout.write("Waiting for the site to answer ... ");
   if (await waitForHealth(target.host, project.config.name)) {
     console.log(`live\n\n  https://${target.host}`);
+    return 0;
+  }
+  // A machine that looked the host up before it existed can keep "no such
+  // host" cached for a while, though the rest of the world resolves it.
+  if (await resolvesPublicly(target.host)) {
+    console.log(
+      `deployed\n\n  https://${target.host}\n\nThe site is live and resolves on public DNS, but this machine could not reach it yet: its DNS cache is probably stale. It will clear on its own.`,
+    );
     return 0;
   }
   console.log(
