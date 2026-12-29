@@ -10,15 +10,16 @@ description: Set up a machine to build and deploy LGTM sites - install the lgtm 
 It is one file and needs Node 22 or newer.
 
 ```sh
-mkdir -p ~/.lgtm/bin
-curl -fsSL https://apps.lgtm.page/cli.mjs -o ~/.lgtm/bin/lgtm.mjs
-printf '#!/bin/sh\nexec node "$HOME/.lgtm/bin/lgtm.mjs" "$@"\n' > ~/.lgtm/bin/lgtm
-chmod +x ~/.lgtm/bin/lgtm
-export PATH="$HOME/.lgtm/bin:$PATH"     # add this line to the shell profile too
+curl -fsSL https://apps.lgtm.page/install.sh | sh
 lgtm --version
 ```
 
-To update, download the file again.
+The CLI goes in `~/.lgtm/bin`. The installer links `lgtm` into `~/.local/bin`,
+`~/bin` or `~/.bin` when one of them exists and is already on PATH. Only when
+none is does it add `~/.lgtm/bin` to the shell profile, and it says so: open
+a new shell then. Do not edit the shell profile yourself.
+
+To update, run it again.
 
 ## 2. Settings
 

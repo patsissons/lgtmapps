@@ -33,6 +33,7 @@ In Claude Code the same skills install as a plugin:
 - [Skill: setting up](https://apps.lgtm.page/skills/lgtm-setup/SKILL.md): installing the CLI, ~/.lgtm.env, using your own domain
 - [lgtm.js](https://apps.lgtm.page/lgtm.js): the browser module every LGTM site loads
 - [cli.mjs](https://apps.lgtm.page/cli.mjs): the `lgtm` CLI, one file, Node 22+
+- [install.sh](https://apps.lgtm.page/install.sh): installs or updates the CLI: `curl -fsSL https://apps.lgtm.page/install.sh | sh`
 - [lib/markdown.js](https://apps.lgtm.page/lib/markdown.js): safe markdown to HTML
 - [lib/editor.js](https://apps.lgtm.page/lib/editor.js): a textarea with live markdown preview
 - [Live demo](https://apps.lgtm.page/): every feature running on one page
