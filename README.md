@@ -57,7 +57,8 @@ machine, or your own domain, is in
 The CLI is one file that carries the runtime it deploys, so a site needs no
 dependencies. `pnpm build` bundles the packages into `dist/` and copies
 what apps.lgtm.page serves (`lgtm.js`, `cli.mjs`, `lib/`, `skills/`) into
-`site/`.
+`site/`. `site/install.sh` installs the CLI on a machine:
+`curl -fsSL https://apps.lgtm.page/install.sh | sh`.
 
 ## Working on it
 
