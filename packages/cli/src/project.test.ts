@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, test } from "vitest";
 import { parseArgs } from "./args.ts";
-import { findRoutes, loadProject, routePattern } from "./project.ts";
+import { findPages, findRoutes, loadProject, routePattern } from "./project.ts";
 import { templateFiles } from "./template.ts";
 
 function site(files: Record<string, string>): string {
@@ -36,6 +36,24 @@ test("finds route files and skips helpers, tests and other files", () => {
     { pattern: "/api/todos/[id]", file: "api/todos/[id].js" },
   ]);
   expect(findRoutes(site({}))).toEqual([]);
+});
+
+test("finds pages and maps them to paths outside /api", () => {
+  const dir = site({
+    "pages/[name].js": "",
+    "pages/index.js": "",
+    "pages/docs/[...rest].ts": "",
+    "pages/_shell.js": "",
+  });
+  expect(findPages(dir)).toEqual([
+    { pattern: "/[name]", file: "pages/[name].js" },
+    { pattern: "/docs/[...rest]", file: "pages/docs/[...rest].ts" },
+    { pattern: "/", file: "pages/index.js" },
+  ]);
+  expect(findPages(site({}))).toEqual([]);
+  expect(() => findPages(site({ "pages/api/x.js": "" }))).toThrow(
+    /belongs to the platform/,
+  );
 });
 
 test("two files for one route is an error", () => {

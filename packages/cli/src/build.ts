@@ -42,7 +42,7 @@ export function writeBuild(
     options.suffix,
   );
   write(join(dir, "runtime.mjs"), runtimeSource);
-  write(join(dir, "worker.mjs"), workerSource(project.routes));
+  write(join(dir, "worker.mjs"), workerSource(project.routes, project.pages));
   const configPath = join(
     dir,
     options.dev ? "wrangler.dev.jsonc" : "wrangler.jsonc",
@@ -52,6 +52,7 @@ export function writeBuild(
     target: where,
     authIssuer: settings.all.LGTM_AUTH_ISSUER,
     dev: options.dev,
+    pages: project.pages.length > 0,
     aiModels: options.aiModels,
     ...resources(project, where, options),
   });

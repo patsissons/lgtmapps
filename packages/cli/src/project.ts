@@ -13,6 +13,8 @@ export interface Project {
   dir: string;
   config: SiteConfig;
   routes: ApiRoute[];
+  /** `pages/[name].js` -> `/[name]`: handlers for paths no file serves. */
+  pages: ApiRoute[];
   /** Whether the site has a `migrations/` folder of D1 SQL files. */
   hasMigrations: boolean;
 }
@@ -37,13 +39,10 @@ function walk(dir: string, relative: string, out: string[]): void {
   }
 }
 
-export function findRoutes(siteDir: string): ApiRoute[] {
-  const files: string[] = [];
-  if (existsSync(join(siteDir, "api")))
-    walk(join(siteDir, "api"), "api", files);
-  const routes = files
-    .sort()
-    .map((file) => ({ pattern: routePattern(file), file }));
+/** Paths the platform and `api/` own; a page may not sit on them. */
+const TAKEN = /^\/(?:api|_lgtm)(?:\/|$)/;
+
+function unique(routes: ApiRoute[]): ApiRoute[] {
   const seen = new Map<string, string>();
   for (const route of routes) {
     const other = seen.get(route.pattern);
@@ -52,6 +51,34 @@ export function findRoutes(siteDir: string): ApiRoute[] {
     seen.set(route.pattern, route.file);
   }
   return routes;
+}
+
+export function findRoutes(siteDir: string): ApiRoute[] {
+  const files: string[] = [];
+  if (existsSync(join(siteDir, "api")))
+    walk(join(siteDir, "api"), "api", files);
+  return unique(
+    files.sort().map((file) => ({ pattern: routePattern(file), file })),
+  );
+}
+
+/** `pages/[name].js` -> `/[name]`, `pages/index.js` -> `/`. */
+export function findPages(siteDir: string): ApiRoute[] {
+  const files: string[] = [];
+  if (existsSync(join(siteDir, "pages")))
+    walk(join(siteDir, "pages"), "pages", files);
+  const pages = files.sort().map((file) => ({
+    pattern: routePattern(file.slice("pages/".length)),
+    file,
+  }));
+  for (const page of pages) {
+    if (TAKEN.test(page.pattern)) {
+      throw new Error(
+        `${page.file} would serve ${page.pattern}, which belongs to the platform. Put API routes in api/.`,
+      );
+    }
+  }
+  return unique(pages);
 }
 
 export function loadProject(dir: string): Project {
@@ -79,6 +106,7 @@ export function loadProject(dir: string): Project {
     dir,
     config: parseConfig(raw),
     routes: findRoutes(dir),
+    pages: findPages(dir),
     hasMigrations,
   };
 }
