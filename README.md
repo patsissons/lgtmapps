@@ -26,6 +26,7 @@ my-site/
   lgtm.json     name, access, and the rules for everything below
   site/         html, css, js, images: served as they are
   api/          optional server routes: api/todos/[id].js -> /api/todos/:id
+  pages/        optional handlers for paths no file serves: pages/[name].js -> /:name
   migrations/   optional D1 SQL
   .env          the site's own secrets (gitignored)
 ```

@@ -51,6 +51,8 @@ export interface RouteContext {
   /** Stops the handler with `{ error: { code, message } }`. */
   error(status: number, code: string, message: string): never;
   waitUntil(promise: Promise<unknown>): void;
+  /** A file from `site/` by its path, e.g. `/` for index.html. */
+  asset(path: string): Promise<Response>;
 }
 
 export type RouteHandler = (ctx: RouteContext) => unknown;
@@ -63,6 +65,11 @@ export interface SiteDefinition {
   config: unknown;
   /** One entry per file under `api/`, made by the CLI. */
   routes?: { pattern: string; module: RouteModule }[];
+  /**
+   * One entry per file under `pages/`: handlers for paths outside `/api`
+   * that no file in `site/` serves.
+   */
+  pages?: { pattern: string; module: RouteModule }[];
   fetcher?: typeof fetch;
 }
 
@@ -93,6 +100,16 @@ export function createSite(definition: SiteDefinition) {
       target: route.module,
     })),
   );
+  const pages = definition.pages ?? [];
+  const matchPage =
+    pages.length > 0
+      ? createRouter(
+          pages.map((route) => ({
+            pattern: route.pattern,
+            target: route.module,
+          })),
+        )
+      : null;
   const authOptions = {
     clientId: config.auth.clientId,
     fetcher: definition.fetcher,
@@ -254,6 +271,25 @@ export function createSite(definition: SiteDefinition) {
       return errorResponse(404, "not_found", "No such route");
     }
 
+    const context = (params: Params): RouteContext => ({
+      request,
+      url,
+      params,
+      user,
+      env,
+      db: env.DB ?? null,
+      docs,
+      files: env.FILES ?? null,
+      realtime: {
+        publish: (channel, event, data) => send(channel, { event, data }),
+      },
+      requireUser: () => user ?? fail(401, "auth_required", "Sign in first"),
+      json,
+      error: fail,
+      waitUntil: (promise) => execution.waitUntil(promise),
+      asset: (path) => env.ASSETS.fetch(new Request(new URL(path, url.origin))),
+    });
+
     if (pathname === "/api" || pathname.startsWith("/api/")) {
       const found = match(pathname);
       if (!found) return errorResponse(404, "not_found", "No such route");
@@ -266,30 +302,28 @@ export function createSite(definition: SiteDefinition) {
           allow: allow.join(", "),
         });
       }
-      const ctx: RouteContext = {
-        request,
-        url,
-        params: found.params,
-        user,
-        env,
-        db: env.DB ?? null,
-        docs,
-        files: env.FILES ?? null,
-        realtime: {
-          publish: (channel, event, data) => send(channel, { event, data }),
-        },
-        requireUser: () => user ?? fail(401, "auth_required", "Sign in first"),
-        json,
-        error: fail,
-        waitUntil: (promise) => execution.waitUntil(promise),
-      };
-      const result = await (handler as RouteHandler)(ctx);
+      const result = await (handler as RouteHandler)(context(found.params));
       if (result instanceof Response) return result;
       if (result === undefined) return new Response(null, { status: 204 });
       return json(result);
     }
 
-    return env.ASSETS.fetch(request);
+    const asset = await env.ASSETS.fetch(request);
+    // A file in site/ always wins; a page only answers where there is none.
+    if (asset.status !== 404 || !matchPage) return asset;
+    const found = matchPage(pathname);
+    const head = request.method === "HEAD";
+    const handler =
+      found &&
+      (found.target[request.method] ??
+        (head ? found.target.GET : undefined) ??
+        found.target.default);
+    if (!found || typeof handler !== "function") return asset;
+    const result = await (handler as RouteHandler)(context(found.params));
+    // A page that answers nothing leaves the path to the 404 page.
+    if (result === undefined || result === null) return asset;
+    const response = result instanceof Response ? result : json(result);
+    return head ? new Response(null, response) : response;
   }
 
   return {

@@ -32,6 +32,27 @@ test("the Worker entry imports the runtime, lgtm.json and each API file", () => 
   expect(source).toContain('{ pattern: "/api/todos/[id]", module: route1 },');
 });
 
+test("the Worker entry lists pages apart from API routes", () => {
+  const source = workerSource(
+    [{ pattern: "/api/hello", file: "api/hello.js" }],
+    [{ pattern: "/[name]", file: "pages/[name].js" }],
+  );
+  expect(source).toContain('import * as page0 from "../pages/[name].js";');
+  expect(source).toContain("  pages: [");
+  expect(source).toContain('{ pattern: "/[name]", module: page0 },');
+  expect(workerSource([])).not.toContain("pages:");
+});
+
+test("a public site with pages runs the Worker for every path", () => {
+  const withPages = wranglerConfig({
+    config,
+    target: target(config, "lgtm.page"),
+    authIssuer: "https://auth.lgtm.page",
+    pages: true,
+  }) as { assets: { run_worker_first: unknown } };
+  expect(withPages.assets.run_worker_first).toBe(true);
+});
+
 test("a public site's files skip the Worker; a gated site's never do", () => {
   const options = {
     target: target(config, "lgtm.page"),

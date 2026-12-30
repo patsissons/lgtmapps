@@ -430,3 +430,55 @@ test("exported files are public and loadable from any origin, even on a gated si
     exports: ["lib/*"],
   });
 });
+
+test("a page answers a path that no file serves, and only then", async () => {
+  const assets: SiteEnv["ASSETS"] = {
+    fetch: async (request) => {
+      const { pathname } = new URL(request.url);
+      return pathname === "/" || pathname === "/style.css"
+        ? new Response(`asset ${pathname}`)
+        : new Response("the 404 page", { status: 404 });
+    },
+  };
+  const worker = createSite({
+    config: { name: "my-site" },
+    pages: [
+      {
+        pattern: "/[name]",
+        module: {
+          GET: async (ctx: RouteContext) => {
+            if (ctx.params.name === "nobody") return undefined;
+            const shell = await (await ctx.asset("/")).text();
+            return new Response(`${shell} for ${ctx.params.name}`, {
+              headers: { "content-type": "text/html" },
+            });
+          },
+        },
+      },
+      { pattern: "/data/[id]", module: { default: () => ({ ok: true }) } },
+    ],
+  });
+  const get = (path: string, init: RequestInit = {}) =>
+    worker.fetch(
+      new Request(`${ORIGIN}${path}`, init),
+      env({ ASSETS: assets }),
+      execution,
+    );
+
+  let res = await get("/cabin");
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe("asset / for cabin");
+  // A file wins over a page that would match its path.
+  expect(await (await get("/style.css")).text()).toBe("asset /style.css");
+  // A page that answers nothing, or has no handler for the method, leaves the 404 page.
+  res = await get("/nobody");
+  expect(res.status).toBe(404);
+  expect(await res.text()).toBe("the 404 page");
+  expect((await get("/cabin", { method: "POST" })).status).toBe(404);
+  expect((await get("/a/b/c")).status).toBe(404);
+  // HEAD is GET without the body; an object is sent as JSON.
+  res = await get("/cabin", { method: "HEAD" });
+  expect(res.status).toBe(200);
+  expect(await res.text()).toBe("");
+  expect(await (await get("/data/7")).json()).toEqual({ ok: true });
+});

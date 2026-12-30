@@ -16,6 +16,7 @@ my-site/
   lgtm.json     name, access, and the rules for everything below
   site/         html, css, js, images: served as they are (real 404s)
   api/          optional server routes: api/todos/[id].js -> /api/todos/:id
+  pages/        optional handlers for paths no file serves: pages/[name].js -> /:name
   migrations/   optional D1 SQL files, applied in name order
   .env          the site's own secrets (never commit it)
 ```
@@ -178,11 +179,40 @@ export async function GET(ctx) {
 `migrations/`), `docs` (the document store with **no rules applied**: you
 are the server, check ownership yourself), `files` (the R2 bucket),
 `realtime.publish(channel, event, data)`, `json(body, init)`,
-`error(status, code, message)`, `waitUntil(promise)`.
+`error(status, code, message)`, `waitUntil(promise)`, `asset(path)` (a file
+from `site/`, as a `Response`; `/` is index.html).
 
 Routes run on Cloudflare Workers: `fetch`, Web Crypto and streams work;
 Node built-ins and the filesystem do not. A write (`POST`, `PUT`, ...) from
 another origin is refused before your handler runs.
+
+## Pages: paths outside /api
+
+A file under `pages/` answers a path that no file in `site/` serves. Use it
+when an address is data, not a file: `/<username>`, `/p/<id>`. It is written
+like an API route and gets the same `ctx`.
+
+```js
+// pages/[name].js  ->  /:name
+export async function GET(ctx) {
+  const doc = await ctx.docs.get("profiles", ctx.params.name);
+  if (!doc) return; // nothing: the site's 404 page is sent
+  const html = await (await ctx.asset("/")).text(); // site/index.html
+  return new Response(html.replace("<title>", `<title>${ctx.params.name} · `), {
+    headers: { "content-type": "text/html; charset=utf-8" },
+  });
+}
+```
+
+- A file in `site/` always wins. A page is only asked when there is none.
+- Return a `Response` or an object (sent as JSON). Return nothing, or have no
+  handler for the method, and the 404 page is sent as usual. `HEAD` uses `GET`.
+- `pages/api/` and `pages/_lgtm/` are refused: those paths are taken.
+- This is how a path gets its own title and link preview: crawlers do not
+  run scripts, so the tags must be in the HTML the server sends. Escape
+  anything stored before putting it in HTML.
+- A public site with `pages/` runs its Worker on every request, files too.
+  Without `pages/` its files are served without the Worker.
 
 ## AI
 
